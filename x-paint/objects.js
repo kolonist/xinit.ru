@@ -3,8 +3,8 @@
 const paintFont = '24px "JetBrains Mono NL", monospace';
 const paintLineHeight = 34;
 const paintTextBaseline = 25;
-const defaultStrokeWeight = 3;
-const defaultMarkerWeight = 16;
+const { defaultStrokeWeight, defaultMarkerWeight, maxParallelogramSlant, arrowInsetGap,
+  isFillableShape, isConnectionAnchor } = paintProjectCodec;
 const lineStartArrow = 1;
 const lineEndArrow = 2;
 
@@ -12,14 +12,12 @@ const blockArrowDefaults = { headBase: 0.6, headInset: 0, shaftInset: 0.25 };
 const trapezoidDefaults = { topInset: 0.25 };
 const calloutDefaults = { tailX: 0.3, tailY: 1.3 };
 const parallelogramDefaults = { slant: 0.22 };
-const maxParallelogramSlant = 0.48;
 const shapeAdjustmentDefaults = new Map([
   ["blockArrow", blockArrowDefaults],
   ["trapezoid", trapezoidDefaults],
   ["callout", calloutDefaults],
   ["parallelogram", parallelogramDefaults],
 ]);
-const arrowInsetGap = 0.06;
 
 const polygonShapes = new Map([
   ["blockArrow", ({ headBase, headInset, shaftInset } = blockArrowDefaults) => [
@@ -228,10 +226,6 @@ function createObject(type, point, color) {
   return object;
 }
 
-function isFillableShape(type) {
-  return type === "rect" || type === "circle" || shapeLibraryTypes.includes(type);
-}
-
 function isSegment(object) {
   return object?.type === "line";
 }
@@ -403,10 +397,6 @@ function shapeConnectionGeometry(shape) {
     geometry.midpoint[index * 2 + 1] = pointAlong(center, axis, range.max);
   });
   return geometry;
-}
-
-function isConnectionAnchor(anchor) {
-  return typeof anchor === "string" && /^(corner|side|midpoint):(?:0|[1-9][0-9]?)$/.test(anchor);
 }
 
 function connectionAnchorGeometry(geometry, anchor) {

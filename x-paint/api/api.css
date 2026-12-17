@@ -1,0 +1,25 @@
+.app { max-width: 70rem; padding-bottom: 3rem; }
+h1 { margin: 1.5em 0 0; font-size: clamp(1.7rem, 5vw, 2.6rem); }
+h1 span, a { color: var(--accent); }
+a:hover { color: var(--signal); }
+h2 { margin: 1.5em 0 0.8em; font-size: 1.1rem; }
+p { line-height: 1.6; color: var(--muted); }
+.columns { display: grid; grid-template-columns: 1.3fr 1fr; gap: 2rem; }
+section { min-width: 0; }
+.links, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+textarea, pre {
+  width: 100%;
+  margin: 1rem 0;
+  padding: 1rem;
+  font: 0.9rem/1.6 monospace;
+  color: #def2ff;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+textarea { display: block; resize: vertical; min-height: 12rem; }
+[role="status"] { color: var(--signal); }
+@media (max-width: 52rem) {
+  .columns { grid-template-columns: 1fr; gap: 0; }
+}

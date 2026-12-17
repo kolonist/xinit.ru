@@ -1,5 +1,13 @@
 "use strict";
 
+// Shared by the classic editor (including file://) and the DOM-free ES module.
+{
+const defaultStrokeWeight = 3;
+const defaultMarkerWeight = 16;
+const arrowInsetGap = 0.06;
+const maxParallelogramSlant = 0.48;
+const isConnectionAnchor = value => typeof value === "string" && /^(corner|side|midpoint):(?:0|[1-9][0-9]?)$/.test(value);
+const hasLineEnds = object => object.type === "line" || object.type === "polyline";
 const paintProjectVersion = 1;
 const paintSharePrefix = "#paint=";
 const paintShareLimit = 11000;
@@ -8,6 +16,8 @@ const paintShareBytes = 8 * 1024 * 1024;
 const paintProjectTypes = ["brush", "marker", "rect", "circle", "line", "arrow", "text", "image",
   "blockArrow", "triangle", "trapezoid", "hexagon", "diamond", "parallelogram", "callout", "cylinder", "roundedRect", "cloud",
   "polyline", "person", "serverRack", "laptop", "router", "textFile", "tensor", "queue", "chip"];
+const isFillableShape = type => type === "rect" || type === "circle" ||
+  (paintProjectTypes.indexOf(type) >= 8 && type !== "polyline");
 const paintProjectLineStyles = ["solid", "dashed", "dotted"];
 const paintPointPrecision = 8;
 
@@ -70,6 +80,8 @@ function packPaintProject(scene, forLink = false) {
       if (startAnchor || endAnchor) options[14] = [startAnchor, endAnchor];
     }
     if (object.labelShapeId !== undefined) options[13] = shapeIndexes.get(object.labelShapeId) ?? -1;
+    if (object.apiId) options[15] = object.apiId;
+    if (object.autoLabel) options[16] = true;
     while (options.length && options.at(-1) == null) options.pop();
     const record = [paintProjectTypes.indexOf(type), x, y, color, data];
     if (options.length) record.push(options);
@@ -205,6 +217,11 @@ async function unpackPaintProject(project) {
       (weight == null || (Number.isFinite(weight) && weight >= 1 && weight <= 64)));
     const object = { type, x, y, color, scaleX: scaleX ?? 1, scaleY: scaleY ?? 1, angle, shear,
       fill, fillTransparency: transparency, groupId, weight: weight ?? undefined, lineStyle: paintProjectLineStyles[line] };
+    if (options[16] === true && type === "text") object.autoLabel = true;
+    if (options[15] != null) {
+      checkPaintProject(typeof options[15] === "string" && options[15].length <= 128);
+      object.apiId = options[15];
+    }
     object.shapeAdjustments = readShapeAdjustments(type, savedShapeAdjustments);
     if (savedLineEnds != null) {
       checkPaintProject(hasLineEnds(object) && Number.isInteger(savedLineEnds) && savedLineEnds >= 0 && savedLineEnds <= 3);
@@ -218,7 +235,7 @@ async function unpackPaintProject(project) {
       checkPaintProject(connections && Array.isArray(directions) && directions.length === 3);
       const [start, end, offset] = directions;
       const validDirection = (direction, index) => direction == null ||
-        (index != null && Number.isInteger(direction) && direction >= 0 && direction < connectionAxes.length);
+        (index != null && Number.isInteger(direction) && direction >= 0 && direction < 4);
       checkPaintProject(validDirection(start, connections[0]) && validDirection(end, connections[1]) &&
         (offset == null || (Number.isFinite(offset) && connections.every(index => index != null))));
       object.startConnectionDirection = start ?? undefined;
@@ -288,13 +305,12 @@ async function unpackPaintProject(project) {
     strokeWeights: { stroke, marker }, lineStyle: paintProjectLineStyles[style], lineEnds };
 }
 
-async function makePaintShareUrl(scene) {
+async function makePaintShareUrl(scene, origin = globalThis.location?.origin) {
   const project = packPaintProject(scene, true);
   if (project.size > paintShareBytes) return null;
   const stream = project.stream().pipeThrough(new CompressionStream("deflate-raw"));
   const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
-  const origin = location.protocol === "file:" ? "https://xinit.ru" : location.origin;
-  const url = new URL(paintPagePath, origin);
+  const url = new URL("/x-paint/", !origin || origin === "null" ? "https://xinit.ru" : origin);
   if (url.href.length + paintSharePrefix.length + Math.ceil(compressed.length * 4 / 3) > paintShareLimit) return null;
   const encoded = btoa(String.fromCharCode(...compressed)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
   url.hash = paintSharePrefix + encoded;
@@ -321,4 +337,11 @@ async function readPaintShare(hash) {
     chunks.push(value);
   }
   return unpackPaintProject(new Blob(chunks));
+}
+
+globalThis.paintProjectCodec = Object.freeze({
+  defaultStrokeWeight, defaultMarkerWeight, maxParallelogramSlant, arrowInsetGap,
+  paintSharePrefix, types: Object.freeze(paintProjectTypes), isFillableShape, isConnectionAnchor,
+  readShapeAdjustments, packPaintProject, unpackPaintProject, makePaintShareUrl, readPaintShare,
+});
 }

@@ -132,7 +132,7 @@ function savePaintObject(object) {
   const { shapeId, startShapeId, endShapeId, labelShapeId } = object;
   const { startConnectionDirection, endConnectionDirection, connectionOffset } = object;
   const { startConnectionAnchor, endConnectionAnchor } = object;
-  return { type, x, y, scaleX, scaleY, color, fill, fillTransparency, end, points, text, blob, source,
+  return { apiId: object.apiId, type, x, y, scaleX, scaleY, color, fill, fillTransparency, end, points, text, blob, source,
     groupId, angle, shear, weight, lineStyle, shapeAdjustments, lineEnds, shapeId, startShapeId, endShapeId,
     startConnectionDirection, endConnectionDirection, connectionOffset, startConnectionAnchor, endConnectionAnchor, labelShapeId };
 }
@@ -177,6 +177,7 @@ async function restorePaintObject(saved, context) {
       }
       break;
   }
+  if (saved.apiId) object.apiId = saved.apiId;
   object.scaleX = scaleX;
   object.scaleY = scaleY;
   object.angle = saved.angle ?? 0;
@@ -193,4 +194,16 @@ async function restorePaintObject(saved, context) {
     object.endConnectionAnchor = saved.endConnectionAnchor;
   }
   return object;
+}
+
+async function restorePaintObjects(saved, target) {
+  if (saved.objects.some(object => object.autoLabel)) await document.fonts.load(paintFont);
+  const items = await Promise.all(saved.objects.map(object => restorePaintObject(object, target)));
+  const shapes = new Map(items.filter(item => item.shapeId).map(item => [item.shapeId, item]));
+  for (const [index, item] of items.entries()) {
+    const shape = shapes.get(item.labelShapeId);
+    if (shape && saved.objects[index].autoLabel) layoutShapeLabel(target, item, shape);
+  }
+  syncLineConnections(items, true);
+  return items;
 }

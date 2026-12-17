@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "objects": [
+    { "id": "api", "type": "roundedRect", "x": 48, "y": 120, "label": "API" },
+    { "id": "db", "type": "cylinder", "x": 320, "y": 108, "height": 120, "label": "SQL", "color": "#65e6b5" },
+    { "id": "query", "type": "arrow", "from": "api", "to": "db", "color": "#ffbe79" }
+  ]
+}

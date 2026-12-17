@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "guide": "llms.txt",
+  "module": "v1/xpaint.mjs",
+  "dependencies": ["v1/project.js"],
+  "schema": "v1/schema.json",
+  "types": "v1/shapes.json",
+  "examples": ["examples/architecture.json"],
+  "formats": ["json", "xpaint", "#paint="]
+}

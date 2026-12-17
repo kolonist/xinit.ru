@@ -1,0 +1,38 @@
+# x-paint v1 — editable diagrams, no login, no backend
+
+Open /x-paint/api/ and paste JSON into the playground to create or edit a scene.
+In a browser on this site run the following in an async context:
+  const { XPaint } = await import("/x-paint/api/v1/xpaint.mjs");
+  const board = XPaint.create();
+  board.add("rect", {id:"a", x:40, y:120, label:"Client"});
+  board.add("cylinder", {id:"b", x:300, y:120, label:"DB"});
+  board.connect("a", "b", {id:"ab"});
+  const url = await board.share();
+  const copy = await XPaint.fromURL(url);
+  copy.update("b", {label:"SQL", color:"#65e6b5"});
+  const result = await copy.publish();
+  console.log(result.url ?? result.file);
+
+Alternatively download BOTH v1/xpaint.mjs and v1/project.js into the same folder.
+Use import { XPaint } from "./xpaint.mjs" in a .mjs file with Node.js 24+.
+No packages needed. For a local checkout, board.share("http://localhost:8000")
+targets the preview. Node defaults to https://xinit.ru, browsers to current origin.
+The returned URL contains the entire document. Never share /x-paint/<uuid> (local only).
+share() returns null beyond 11000 characters or 8 MiB uncompressed.
+publish() returns {url} or {file: Blob}. Save a file with:
+  await writeFile("board.xpaint", new Uint8Array(await board.exportProject().arrayBuffer()));
+where writeFile is from node:fs/promises. XPaint.fromProject accepts Blob or bytes (await).
+XPaint.fromJSON accepts JSON string or object. board.toJSON() returns a detached scene.
+Invalid input throws TypeError. board.validate() reports warnings for valid scenes.
+
+See manifest.json, examples/architecture.json, v1/schema.json and v1/shapes.json.
+Use unique stable string ids. Array order = back to front. Coordinates are canvas pixels,
+x/y = local origin, width/height = signed extents (line delta), angle = radians.
+Set view:{x:0,y:0,zoom:1} for screen translation and zoom (0.1–8).
+Style: color, fill, labelColor (#rrggbb), fillTransparency (0–100), weight (1–64),
+lineStyle (solid/dashed/dotted), lineEnds for lines and polylines (0 none, 1 start, 2 end, 3 both).
+Use label for shapes and text for type text. from/to reference shape ids.
+points are local [{x,y},...] for polyline (2+) and brush/marker (start at 0,0).
+image needs data (base64 raster data URL) and source:{x:0,y:0,width:...,height:...}
+in original pixels. Use scaleX/scaleY for image and text sizing.
+Limits: 5000 objects, 250000 points total, 32 MiB of image data URLs.

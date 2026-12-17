@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>x-paint API · xinit.ru</title>
+  <link rel="icon" href="../../favicon.ico">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="api.css">
+  <script src="../../site-language.js" defer></script>
+  <script type="module" src="api.js"></script>
+</head>
+<body>
+  <header class="site-bar">
+    <nav class="top-menu" data-i18n-label="navigation" aria-label="Навигация">
+      <a class="site-nav-link" href="../">← x-paint</a>
+      <select id="interface-language" data-i18n-label="language" aria-label="Язык интерфейса">
+        <option value="ru" lang="ru">RU</option>
+        <option value="en" lang="en">EN</option>
+      </select>
+    </nav>
+  </header>
+  <main class="app">
+    <h1>x-paint <span>API v1</span></h1>
+    <p data-i18n="intro">Измените JSON и откройте схему в новой вкладке. Всё работает в браузере без установки программ.</p>
+    <div class="columns">
+      <section>
+        <h2><label for="scene" data-i18n="scene">Описание схемы</label></h2>
+        <textarea id="scene" spellcheck="false" rows="16"></textarea>
+        <div class="actions">
+          <button type="button" class="action-button" id="generate" data-i18n="generate">Создать ссылку</button>
+          <a hidden id="open" target="_blank" rel="noopener" data-i18n="open">Открыть схему ↗</a>
+          <a hidden id="file" download="scene.xpaint">↓ .xpaint</a>
+        </div>
+        <p role="status"></p>
+      </section>
+      <section>
+        <h2 data-i18n="agent">Для агентов</h2>
+        <p data-i18n="guide">Передайте агенту ссылку на инструкцию. Она описывает создание, изменение и экспорт схем.</p>
+        <div class="links">
+          <a href="llms.txt">llms.txt ↗</a>
+          <a href="manifest.json">manifest.json</a>
+          <a href="v1/schema.json">JSON Schema</a>
+          <a href="v1/shapes.json" data-i18n="types">Фигуры</a>
+          <a href="examples/architecture.json" data-i18n="example">Пример JSON</a>
+        </div>
+        <h2>JavaScript SDK</h2>
+        <p data-i18n="sdk">Пример для консоли на этой странице. Для Node.js 24+ скачайте оба файла в одну папку и используйте путь ./xpaint.mjs.</p>
+        <div class="links"><a download href="v1/xpaint.mjs">↓ xpaint.mjs</a><a download href="v1/project.js">↓ project.js</a></div>
+        <pre><code>const { XPaint } = await import(
+  "/x-paint/api/v1/xpaint.mjs"
+);
+const board = XPaint.create();
+board.add("rect", { id: "api", x: 80,
+  y: 120, label: "API" });
+const url = await board.share();
+const copy = await XPaint.fromURL(url);
+copy.update("api", { label: "API v2" });
+console.log(await copy.share());</code></pre>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

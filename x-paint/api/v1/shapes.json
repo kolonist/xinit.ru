@@ -1,0 +1,37 @@
+{
+  "shapes": [
+    "rect",
+    "circle",
+    "blockArrow",
+    "triangle",
+    "trapezoid",
+    "hexagon",
+    "diamond",
+    "parallelogram",
+    "callout",
+    "cylinder",
+    "roundedRect",
+    "cloud",
+    "person",
+    "serverRack",
+    "laptop",
+    "router",
+    "textFile",
+    "tensor",
+    "queue",
+    "chip"
+  ],
+  "lines": [
+    "arrow",
+    "line",
+    "polyline"
+  ],
+  "strokes": [
+    "brush",
+    "marker"
+  ],
+  "other": [
+    "text",
+    "image"
+  ]
+}

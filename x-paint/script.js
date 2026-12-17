@@ -1,5 +1,7 @@
 "use strict";
 
+const { paintSharePrefix, packPaintProject, unpackPaintProject, makePaintShareUrl, readPaintShare } = paintProjectCodec;
+
 const stage = document.querySelector("#stage");
 const canvas = document.querySelector("#drawing");
 const context = canvas.getContext("2d");
@@ -2230,6 +2232,7 @@ function cloneObjects(items, offset) {
   }
   return items.map(object => {
     const copy = { ...object, x: object.x + offset.x, y: object.y + offset.y };
+    delete copy.apiId;
     if (object.shapeId) copy.shapeId = shapeCopies.get(object.shapeId);
     if (object.labelShapeId) copy.labelShapeId = shapeCopies.get(object.labelShapeId) ?? null;
     if (hasLineConnections(object)) {
@@ -2507,7 +2510,7 @@ async function restoreScene() {
       forgetLegacyPaintWorkspace();
     }
     if (saved) {
-      const restored = await Promise.all(saved.objects.map(object => restorePaintObject(object, context)));
+      const restored = await restorePaintObjects(saved, context);
       applyPaintScene(saved, restored);
     }
   } catch {
@@ -2575,7 +2578,7 @@ async function loadPaintBoardPreview(row) {
   thumbnail.width = 152;
   thumbnail.height = 96;
   const previewContext = thumbnail.getContext("2d");
-  const restored = await Promise.all(saved.objects.map(object => restorePaintObject(object, previewContext)));
+  const restored = await restorePaintObjects(saved, previewContext);
   if (!row.isConnected || !boardsDialog.open) return;
   const { x, y, width, height } = wholeArea(restored, 0);
   const scale = Math.min((thumbnail.width - 16) / Math.max(1, width),
@@ -2646,7 +2649,7 @@ async function switchPaintBoard(id) {
     }
     const saved = id ? await readPaintScene(database, paintDrawingKey(id)) : { view: { x: 0, y: 0, zoom: 1 }, objects: [] };
     if (!saved) throw new Error("Board no longer exists");
-    const restored = await Promise.all(saved.objects.map(object => restorePaintObject(object, context)));
+    const restored = await restorePaintObjects(saved, context);
     replacePaintDrawingPath(id);
     resetPaintInteraction();
     drawingId = id;
@@ -2694,7 +2697,7 @@ boardsDialog.addEventListener("close", () => {
 async function openProjectCopy(project, fromFile = false) {
   try {
     const saved = await project;
-    const restored = await Promise.all(saved.objects.map(object => restorePaintObject(object, context)));
+    const restored = await restorePaintObjects(saved, context);
     if (fromFile && projectDirty &&
       !window.confirm(label("discardProject"))) return false;
     if (viewSaveTimer !== undefined) persistScene(false);
