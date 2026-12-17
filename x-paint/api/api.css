@@ -1,3 +1,8 @@
+.top-menu { width: auto; margin-inline: 0.65rem; }
+@media (max-width: 44rem) {
+  .top-menu { margin-inline: 0.25rem; }
+}
+
 .app { max-width: 70rem; padding-bottom: 3rem; }
 h1 { margin: 1.5em 0 0; font-size: clamp(1.7rem, 5vw, 2.6rem); }
 h1 span, a { color: var(--accent); }
