@@ -152,3 +152,42 @@ test("detect a shared stretch of line but allow adjoining endpoints", () => {
   board.update("next", { x: 80 });
   assert.equal(board.validate().warnings[0].code, "EDGE_CROSSING");
 });
+
+test("moving an obstacle adds and removes a detour without changing the layout", async () => {
+  const board = XPaint.create({ objects: [
+    { type: "rect", id: "a" }, { type: "rect", id: "b", x: 620 },
+    { type: "rect", id: "obstacle", x: 300, y: 200 },
+    { type: "arrow", id: "link", from: "a", to: "b", lineStyle: "dashed" },
+  ] });
+  board.apply([{ op: "move", id: "obstacle", dy: -200 }]);
+  assert.deepEqual(board.validate().warnings, []);
+  const detour = board.toJSON().objects.at(-1);
+  assert.equal(detour.type, "polyline");
+  assert.equal(detour.routing, "auto");
+  for (const copy of [await XPaint.fromProject(board.exportProject()), await XPaint.fromURL(await board.share())]) {
+    copy.update("obstacle", { y: 200 });
+    const [a, b, obstacle, link] = copy.toJSON().objects;
+    assert.deepEqual([a.x, b.x, obstacle.x, obstacle.y], [0, 620, 300, 200]);
+    assert.deepEqual([link.id, link.type, link.from, link.to, link.lineStyle], ["link", "arrow", "a", "b", "dashed"]);
+    assert.equal(link.points, undefined);
+  }
+});
+
+test("moving nodes respects manual bends and explicit routing modes", async () => {
+  const board = XPaint.create({ nodes: [{ id: "a" }, { id: "b" }], edges: [["a", "b"]],
+    layout: { mode: "horizontal", routing: "orthogonal" } });
+  board.update("b", { y: 300 });
+  const line = board.toJSON().objects.at(-1);
+  assert.equal(line.routing, "orthogonal");
+  assert.equal(line.type, "polyline");
+  line.points[1].y += 30;
+  board.update(line.id, { points: line.points });
+  const copy = await XPaint.fromProject(board.exportProject());
+  copy.update("b", { y: 50 });
+  const manual = copy.toJSON().objects.at(-1);
+  assert.equal(manual.routing, "manual");
+  assert.deepEqual(manual.points, line.points);
+  copy.layout({ mode: "horizontal", routing: "straight" });
+  copy.update("b", { y: 300 });
+  assert.equal(copy.toJSON().objects.at(-1).type, "arrow");
+});

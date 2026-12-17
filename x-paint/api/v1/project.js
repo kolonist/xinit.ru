@@ -18,6 +18,7 @@ const paintProjectTypes = ["brush", "marker", "rect", "circle", "line", "arrow",
   "polyline", "person", "serverRack", "laptop", "router", "textFile", "tensor", "queue", "chip"];
 const isFillableShape = type => type === "rect" || type === "circle" ||
   (paintProjectTypes.indexOf(type) >= 8 && type !== "polyline");
+const routingModes = Object.freeze(["auto", "orthogonal", "straight", "manual"]);
 const paintProjectLineStyles = ["solid", "dashed", "dotted"];
 const paintPointPrecision = 8;
 
@@ -83,6 +84,7 @@ function packPaintProject(scene, forLink = false) {
     if (object.labelShapeId !== undefined) options[13] = shapeIndexes.get(object.labelShapeId) ?? -1;
     if (object.apiId) options[15] = object.apiId;
     if (object.autoLabel) options[16] = true;
+    if (object.routing) options[17] = routingModes.indexOf(object.routing);
     while (options.length && options.at(-1) == null) options.pop();
     const record = [paintProjectTypes.indexOf(type), x, y, color, data];
     if (options.length) record.push(options);
@@ -179,6 +181,24 @@ function readShapeAdjustments(type, saved) {
   return { headBase, headInset, shaftInset };
 }
 
+// Early SDK layouts stored right-angle bends relative to the source center.
+// Hand-drawn polylines normally start on the outline instead.
+function restoreLegacyRouting(objects) {
+  const sources = new Map(objects.filter(item => item.shapeId).map(item => [item.shapeId, item]));
+  for (const item of objects) {
+    if (item.routing || !item.apiId || item.type !== "polyline" || !item.endShapeId ||
+      item.points.length < 3 || item.points.length > 5) continue;
+    const source = sources.get(item.startShapeId);
+    if (!source?.end || source.angle || source.shear || item.angle || item.shear) continue;
+    const dx = item.x - source.x - source.end.x * source.scaleX / 2;
+    const dy = item.y - source.y - source.end.y * source.scaleY / 2;
+    if (Math.hypot(dx, dy) < 0.01 && item.points.every((point, index, points) => !index ||
+      Math.abs(point.x - points[index - 1].x) < 0.1 || Math.abs(point.y - points[index - 1].y) < 0.1)) {
+      item.routing = "auto";
+    }
+  }
+}
+
 async function unpackPaintProject(project) {
   checkPaintProject(project.size >= 4);
   const headerSize = new DataView(await project.slice(0, 4).arrayBuffer()).getUint32(0);
@@ -218,6 +238,10 @@ async function unpackPaintProject(project) {
       (weight == null || (Number.isFinite(weight) && weight >= 1 && weight <= 64)));
     const object = { type, x, y, color, scaleX: scaleX ?? 1, scaleY: scaleY ?? 1, angle, shear,
       fill, fillTransparency: transparency, groupId, weight: weight ?? undefined, lineStyle: paintProjectLineStyles[line] };
+    if (options[17] != null) {
+      checkPaintProject(hasLineEnds(object) && Number.isInteger(options[17]) && routingModes[options[17]]);
+      object.routing = routingModes[options[17]];
+    }
     if (options[16] === true && type === "text") object.autoLabel = true;
     if (options[15] != null) {
       checkPaintProject(typeof options[15] === "string" && options[15].length <= 128);
@@ -302,6 +326,7 @@ async function unpackPaintProject(project) {
       objects[index][end === 0 ? "startShapeId" : "endShapeId"] = target.shapeId;
     }
   });
+  restoreLegacyRouting(objects);
   return { objects, fitOnOpen: settings[11] === true, view: { x: viewX, y: viewY, zoom }, color, backgroundColor, fillEnabled, fillTransparency,
     strokeWeights: { stroke, marker }, lineStyle: paintProjectLineStyles[style], lineEnds };
 }
@@ -340,7 +365,180 @@ async function readPaintShare(hash) {
   return unpackPaintProject(new Blob(chunks));
 }
 
+// Clip a segment to the two coordinate intervals of an obstacle.
+function hitsBox(a, b, box, padding = 0) {
+  let start = 0;
+  let end = 1;
+  for (const axis of ["x", "y"]) {
+    const min = (axis === "x" ? box.left : box.top) - padding;
+    const max = (axis === "x" ? box.right : box.bottom) + padding;
+    const delta = b[axis] - a[axis];
+    if (!delta) {
+      if (a[axis] < min || a[axis] > max) return false;
+      continue;
+    }
+    const p = (min - a[axis]) / delta;
+    const q = (max - a[axis]) / delta;
+    start = Math.max(start, Math.min(p, q));
+    end = Math.min(end, Math.max(p, q));
+    if (start > end) return false;
+  }
+  return true;
+}
+
+// A shared endpoint is fine. A crossing, T-junction or a shared stretch of
+// line is ambiguous, even if the overlap starts at a common node.
+function segmentsConflict(a, b, c, d, clearance = 0) {
+  const overlapX = Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x)) - Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x));
+  const overlapY = Math.min(Math.max(a.y, b.y), Math.max(c.y, d.y)) - Math.max(Math.min(a.y, b.y), Math.min(c.y, d.y));
+  if (clearance) {
+    if (a.x === b.x && c.x === d.x && overlapY > 0 && overlapX > -clearance) return true;
+    if (a.y === b.y && c.y === d.y && overlapX > 0 && overlapY > -clearance) return true;
+  }
+  if (overlapX < 0 || overlapY < 0) return false;
+  const side = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  const first = side(a, b, c);
+  const second = side(a, b, d);
+  if (!first && !second) return Math.max(overlapX, overlapY) > 0;
+  const same = (p, q) => p.x === q.x && p.y === q.y;
+  if (same(a, c) || same(a, d) || same(b, c) || same(b, d)) return false;
+  return first * second <= 0 && side(c, d, a) * side(c, d, b) <= 0;
+}
+
+// Leave a fixed port on its outward side before taking a turn.
+function portExit(box, port, margin) {
+  if (!port) return box.center;
+  const dx = port.x - box.center.x;
+  const dy = port.y - box.center.y;
+  const gap = Math.min(20, margin);
+  if (Math.abs(dx) * (box.bottom - box.top) >= Math.abs(dy) * (box.right - box.left)) {
+    return { x: dx < 0 ? box.left - gap : box.right + gap, y: port.y };
+  }
+  return { x: port.x, y: dy < 0 ? box.top - gap : box.bottom + gap };
+}
+
+function routePoints(from, to, boxes, routing, vertical, margin, occupied, ports = {}) {
+  const direct = [ports.start ?? from.center, ports.end ?? to.center];
+  const a = portExit(from, ports.start, margin);
+  const b = portExit(to, ports.end, margin);
+  if (from === to) {
+    const x = from.right + margin;
+    const y = from.top - margin;
+    return [a, { x, y: a.y }, { x, y }, { x: a.x, y }, a];
+  }
+  if (routing === "straight") return direct;
+  const candidates = [];
+  if (routing === "auto" || direct[0].x === direct[1].x || direct[0].y === direct[1].y) candidates.push(direct);
+  const viaX = x => [a, { x, y: a.y }, { x, y: b.y }, b];
+  const viaY = y => [a, { x: a.x, y }, { x: b.x, y }, b];
+  if (a.x !== b.x && a.y !== b.y) {
+    const horizontal = viaX((a.x + b.x) / 2);
+    const down = viaY((a.y + b.y) / 2);
+    candidates.push(...(vertical ? [down, horizontal] : [horizontal, down]));
+    candidates.push([a, { x: a.x, y: b.y }, b], [a, { x: b.x, y: a.y }, b]);
+  }
+
+  // Include neighboring boxes in the same rows and columns. A corner
+  // outside both layers lets a link go around a full fan of connections.
+  let left = Math.min(from.left, to.left);
+  let right = Math.max(from.right, to.right);
+  let top = Math.min(from.top, to.top);
+  let bottom = Math.max(from.bottom, to.bottom);
+  for (const box of boxes) {
+    if (box.left <= Math.max(a.x, b.x) && box.right >= Math.min(a.x, b.x) &&
+        box.top <= Math.max(a.y, b.y) && box.bottom >= Math.min(a.y, b.y)) {
+      left = Math.min(left, box.left);
+      right = Math.max(right, box.right);
+      top = Math.min(top, box.top);
+      bottom = Math.max(bottom, box.bottom);
+    }
+  }
+  const xs = [left - margin, right + margin];
+  const ys = [top - margin, bottom + margin];
+  if (a.x !== b.x) candidates.push(...ys.map(viaY));
+  if (a.y !== b.y) candidates.push(...xs.map(viaX));
+  for (const x of xs) {
+    for (const y of ys) {
+      candidates.push([a, { x, y: a.y }, { x, y }, { x: b.x, y }, b],
+        [a, { x: a.x, y }, { x, y }, { x, y: b.y }, b]);
+    }
+  }
+
+  let best = direct;
+  let bestConflicts = Infinity;
+  let bestLength = Infinity;
+  for (const path of candidates) {
+    if (path !== direct) {
+      if (ports.start) path.unshift(ports.start);
+      if (ports.end) path.push(ports.end);
+    }
+    let length = 0;
+    let conflicts = 0;
+    for (let i = 1; i < path.length; i++) {
+      const start = path[i - 1];
+      const end = path[i];
+      if (boxes.some(box => !(box === from && i === 1) && !(box === to && i === path.length - 1) &&
+        hitsBox(start, end, box, 6))) {
+        conflicts = Infinity;
+        break;
+      }
+      length += Math.hypot(end.x - start.x, end.y - start.y);
+      for (const segment of occupied) {
+        if (segmentsConflict(start, end, segment.start, segment.end, 12)) conflicts++;
+      }
+      if (conflicts > bestConflicts) break;
+    }
+    if (!Number.isFinite(conflicts)) continue;
+    if (conflicts === 0 && path.length === 2) return path;
+    // Prefer long clear runs to many small bends at the same distance.
+    length += (path.length - 2) * 16;
+    if (conflicts < bestConflicts || (conflicts === bestConflicts && length < bestLength)) {
+      best = path;
+      bestLength = length;
+      bestConflicts = conflicts;
+    }
+  }
+  return best;
+}
+
+// Both the editor and the SDK supply world-space boxes and line vertices.
+// Fixed paths reserve their segments before automatic links are routed.
+function routeConnections(boxes, links, { routing, direction, gap = 80 } = {}) {
+  const byId = new Map(boxes.map(box => [box.id, box]));
+  const occupied = [];
+  const automatic = [];
+  function reserve(points) {
+    for (let i = 1; i < points.length && occupied.length * links.length < 1000000; i++) {
+      occupied.push({ start: points[i - 1], end: points[i] });
+    }
+  }
+  for (const { item, from, to, vertices, ports } of links) {
+    const start = byId.get(from);
+    const end = byId.get(to);
+    const mode = routing ?? item.routing ?? (item.type === "polyline" && vertices.length > 2 ? "manual" : "auto");
+    if (!start || !end || mode === "manual" || (!routing && mode === "straight")) {
+      reserve(vertices);
+      continue;
+    }
+    const dx = end.center.x - start.center.x;
+    const dy = end.center.y - start.center.y;
+    automatic.push({ item, start, end, mode, ports, distance: Math.hypot(dx, dy),
+      vertical: direction ? direction === "TB" : Math.abs(dy) > Math.abs(dx) });
+  }
+  // Reserve short direct links first, without changing the drawing order.
+  automatic.sort((a, b) => a.distance - b.distance);
+  const routes = new Map();
+  const margin = Math.max(12, Math.min(40, gap / 2));
+  for (const { item, start, end, mode, vertical, ports } of automatic) {
+    const points = routePoints(start, end, boxes, mode, vertical, margin, occupied, ports);
+    reserve(points);
+    routes.set(item, points);
+  }
+  return routes;
+}
+
 globalThis.paintProjectCodec = Object.freeze({
+  routingModes, restoreLegacyRouting, routeConnections, hitsBox, segmentsConflict,
   defaultStrokeWeight, defaultMarkerWeight, maxParallelogramSlant, arrowInsetGap,
   paintSharePrefix, types: Object.freeze(paintProjectTypes), isFillableShape, isConnectionAnchor,
   readShapeAdjustments, packPaintProject, unpackPaintProject, makePaintShareUrl, readPaintShare,

@@ -132,7 +132,7 @@ function savePaintObject(object) {
   const { shapeId, startShapeId, endShapeId, labelShapeId } = object;
   const { startConnectionDirection, endConnectionDirection, connectionOffset } = object;
   const { startConnectionAnchor, endConnectionAnchor } = object;
-  return { apiId: object.apiId, type, x, y, scaleX, scaleY, color, fill, fillTransparency, end, points, text, blob, source,
+  return { apiId: object.apiId, routing: object.routing, type, x, y, scaleX, scaleY, color, fill, fillTransparency, end, points, text, blob, source,
     groupId, angle, shear, weight, lineStyle, shapeAdjustments, lineEnds, shapeId, startShapeId, endShapeId,
     startConnectionDirection, endConnectionDirection, connectionOffset, startConnectionAnchor, endConnectionAnchor, labelShapeId };
 }
@@ -185,6 +185,7 @@ async function restorePaintObject(saved, context) {
   if (saved.groupId) object.groupId = saved.groupId;
   if (object.shapeId && saved.shapeId) object.shapeId = saved.shapeId;
   if (hasLineEnds(object)) {
+    object.routing = saved.routing;
     object.startShapeId = saved.startShapeId;
     object.endShapeId = saved.endShapeId;
     object.startConnectionDirection = saved.startConnectionDirection;
@@ -199,6 +200,7 @@ async function restorePaintObject(saved, context) {
 async function restorePaintObjects(saved, target) {
   if (saved.objects.some(object => object.autoLabel)) await document.fonts.load(paintFont);
   const items = await Promise.all(saved.objects.map(object => restorePaintObject(object, target)));
+  paintProjectCodec.restoreLegacyRouting(items);
   const shapes = new Map(items.filter(item => item.shapeId).map(item => [item.shapeId, item]));
   for (const [index, item] of items.entries()) {
     const shape = shapes.get(item.labelShapeId);

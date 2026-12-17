@@ -76,7 +76,7 @@ const selection = new Set();
 let selectionFromDrawing = false;
 const undoHistory = [];
 const undoLimit = 42;
-const editableProperties = ["x", "y", "scaleX", "scaleY", "angle", "shear", "color", "fill",
+const editableProperties = ["type", "routing", "x", "y", "scaleX", "scaleY", "angle", "shear", "color", "fill",
   "fillTransparency", "groupId", "text", "source", "weight", "end", "lineStyle", "shapeAdjustments", "lineEnds", "points",
   "startShapeId", "endShapeId", "startConnectionDirection", "endConnectionDirection", "connectionOffset",
   "startConnectionAnchor", "endConnectionAnchor", "labelShapeId"];
@@ -817,7 +817,10 @@ function draw(now) {
   const viewChanged = renderedView &&
     (renderedView.x !== view.x || renderedView.y !== view.y || renderedView.zoom !== view.zoom);
   if (needsRedraw || (viewChanged && !previewCachedView(width, height))) {
-    if (sceneDirty) syncLineConnections(objects);
+    if (sceneDirty) {
+      if (gesture?.reroute) reroutePaintConnections(objects, true);
+      syncLineConnections(objects);
+    }
     drawScene(width, height, pixelRatio, editObject);
     sceneDirty = false;
     markerPreview = null;
@@ -1405,6 +1408,7 @@ function restorePolylineVertex({ object, original: { points, path, arrowhead, bo
 }
 
 function restoreEndpointBindings({ object, original }) {
+  object.routing = original.routing;
   object.startShapeId = original.startShapeId;
   object.endShapeId = original.endShapeId;
   object.startConnectionDirection = original.startConnectionDirection;
@@ -1458,6 +1462,7 @@ function movePolylineVertex(point, constrained) {
     const direction = binding && constrained ? connectionDirection(anchor, target) : undefined;
     changeEndpointBinding(object, original, index === 0, binding, direction, lastIndex === 1, anchor);
   }
+  if (!endpoint) object.routing = "manual";
   const points = original.points.slice();
   points[index] = worldToObject(original, vertex);
   setPolylinePoints(object, points);
@@ -1531,7 +1536,7 @@ function startSelection(point, additive) {
   if (additive) return { kind: "toggle", toggleObject: object };
   if (object) {
     if (selectionFromDrawing || !selection.has(object)) setSelection([object]);
-    return { kind: "move", transforms: selectionTransforms() };
+    return { kind: "move", transforms: selectionTransforms(), movesNode: [...selection].some(isRoutingObstacle) };
   }
   setSelection([]);
   return { kind: "marquee", bounds: rectangleBetween(point, point) };
@@ -1541,7 +1546,8 @@ function selectionTransforms(items = selection) {
   return [...items].map(object => {
     const { x, y, scaleX, scaleY, angle = 0, shear = 0 } = object;
     const geometry = hasLineConnections(object)
-      ? { end: object.end, points: object.points, path: object.path, arrowhead: object.arrowhead, bounds: object.bounds }
+      ? { type: object.type, routing: object.routing, end: object.end, points: object.points,
+        path: object.path, arrowhead: object.arrowhead, bounds: object.bounds }
       : null;
     return { object, x, y, scaleX, scaleY, angle, shear, geometry };
   });
@@ -1892,6 +1898,10 @@ function movePointer(event) {
     case "move": {
       const dx = point.x - gesture.start.x;
       const dy = point.y - gesture.start.y;
+      if (gesture.movesNode) {
+        if (!dx && !dy && gesture.reroute) restoreMovedConnections();
+        gesture.reroute = Boolean(dx || dy);
+      }
       for (const { object, x, y, geometry } of gesture.transforms) {
         Object.assign(object, geometry);
         object.x = x + dx;
@@ -1954,7 +1964,14 @@ function movePointer(event) {
   requestDraw();
 }
 
+function restoreMovedConnections() {
+  for (const { object, state } of committedObjects) {
+    if (hasLineConnections(state)) Object.assign(object, state);
+  }
+}
+
 function cancelGesture() {
+  if (gesture?.reroute) restoreMovedConnections();
   if (gesture?.transforms) {
     for (const { object, geometry, ...transform } of gesture.transforms) Object.assign(object, geometry, transform);
   }
@@ -1993,7 +2010,7 @@ function finishPointer(event, cancelled) {
   } else if (gesture?.id === event.pointerId) {
     if (cancelled) cancelGesture();
     else {
-      const { kind, start, bounds, toggleObject } = gesture;
+      const { kind, start, bounds, toggleObject, reroute } = gesture;
       const dragged = threshold => distanceBetween(start, worldPoint(screenPoint(event))) * view.zoom >= threshold;
       const clickedObject = primaryModifier(event) && (
         (kind === "stroke" && draft.points.length === 1) || kind === "shape" || kind === "text"
@@ -2027,6 +2044,7 @@ function finishPointer(event, cancelled) {
         }));
       }
       if (kind === "exportRegion") exportSelectedRegion(bounds);
+      if (reroute) reroutePaintConnections(objects);
       if (["move", "resize", "resizeSide", "rotate", "endpoint", "polylineVertex", "adjustShape"].includes(kind)) commitSceneEdit();
       if (kind === "pan") persistScene(false);
     }
@@ -2330,7 +2348,8 @@ function snapshotDrawing() {
     if (entry && editableProperties.every(key =>
       (object[key] ?? propertyDefaults[key]) === (entry.state[key] ?? propertyDefaults[key]))) return entry;
     // Completed geometry and image data are shared; edits replace these values when needed.
-    const state = { ...object, groupId: object.groupId, fill: object.fill, fillTransparency: object.fillTransparency,
+    const state = { ...object, end: object.end, points: object.points, routing: object.routing,
+      groupId: object.groupId, fill: object.fill, fillTransparency: object.fillTransparency,
       angle: object.angle, shear: object.shear, shapeAdjustments: object.shapeAdjustments };
     return { object, state };
   });
@@ -3039,6 +3058,7 @@ canvas.addEventListener("keydown", event => {
         object.x += x * step / view.zoom;
         object.y += y * step / view.zoom;
       }
+      if ([...selection].some(isRoutingObstacle)) reroutePaintConnections(objects);
       commitSceneEdit();
     } else {
       view.x -= x * step;

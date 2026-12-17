@@ -2,7 +2,7 @@
 if (!globalThis.paintProjectCodec) await import("./project.js");
 
 const codec = globalThis.paintProjectCodec;
-const { isFillableShape } = codec;
+const { isFillableShape, hitsBox, segmentsConflict } = codec;
 const defaults = {
   view: { x: 0, y: 0, zoom: 1 }, color: "#59caff", backgroundColor: "#0b2943",
   fillEnabled: false, fillTransparency: 0, strokeWeights: { stroke: 3, marker: 16 },
@@ -10,7 +10,7 @@ const defaults = {
 };
 const lineTypes = ["line", "arrow", "polyline"];
 const fields = new Set(("id type x y width height color fill fillTransparency scaleX scaleY angle shear weight " +
-  "groupId lineStyle lineEnds shapeAdjustments points from to label labelColor text data source " +
+  "groupId lineStyle lineEnds routing shapeAdjustments points from to label labelColor text data source " +
   "startConnectionDirection endConnectionDirection connectionOffset startConnectionAnchor endConnectionAnchor").split(" "));
 
 function check(condition, message) {
@@ -78,6 +78,7 @@ function normalize(scene) {
         number(source.width, 1, 32768) && number(source.height, 1, 32768), "source");
     }
     if (item.connectionOffset != null) valid(item.from && item.to, "connectionOffset");
+    if (item.routing != null) valid(lineTypes.includes(type) && codec.routingModes.includes(item.routing), "routing");
     if (item.lineEnds != null) valid(lineTypes.includes(type) && [0, 1, 2, 3].includes(item.lineEnds), "lineEnds");
     for (const side of ["start", "end"]) {
       const anchor = item[side + "ConnectionAnchor"];
@@ -120,6 +121,7 @@ function toSavedScene(scene) {
     objects.push(object);
     if (isFillableShape(type)) object.shapeId = id;
     if (lineTypes.includes(type)) {
+      if (type === "polyline" && item.points.length > 2) object.routing ??= "manual";
       object.startShapeId = from;
       object.endShapeId = to;
       if (type === "arrow") {
@@ -363,123 +365,34 @@ function placeNodes(nodes, edges, { mode, direction, gap, columns, autoSize }) {
   }
 }
 
-// Clip a segment to the two coordinate intervals of an obstacle.
-function hitsBox(a, b, box, padding = 0) {
-  let start = 0;
-  let end = 1;
-  for (const axis of ["x", "y"]) {
-    const min = (axis === "x" ? box.left : box.top) - padding;
-    const max = (axis === "x" ? box.right : box.bottom) + padding;
-    const delta = b[axis] - a[axis];
-    if (!delta) {
-      if (a[axis] < min || a[axis] > max) return false;
-      continue;
+function routeScene(scene, options) {
+  const boxes = scene.objects.filter(isNode).map(nodeBox);
+  const lines = scene.objects.filter(item => lineTypes.includes(item.type));
+  if (!options && boxes.length * lines.length > 1000000) return;
+  const links = lines.map(item => ({
+    item, from: item.from, to: item.to,
+    vertices: item.points?.map(p => worldPointOf(item, p.x, p.y)) ??
+      [worldPointOf(item, 0, 0), worldPointOf(item, item.width, item.height)],
+  }));
+  for (const [edge, points] of codec.routeConnections(boxes, links, options)) {
+    const start = points[0];
+    const end = points.at(-1);
+    const lineEnds = edge.type === "arrow" ? 2 : edge.lineEnds ?? 0;
+    if (options) {
+      for (const key of ["startConnectionAnchor", "endConnectionAnchor", "startConnectionDirection",
+        "endConnectionDirection", "connectionOffset"]) delete edge[key];
     }
-    const p = (min - a[axis]) / delta;
-    const q = (max - a[axis]) / delta;
-    start = Math.max(start, Math.min(p, q));
-    end = Math.min(end, Math.max(p, q));
-    if (start > end) return false;
-  }
-  return true;
-}
-
-// A shared endpoint is fine. A crossing, T-junction or a shared stretch of
-// line is ambiguous, even if the overlap starts at a common node.
-function segmentsConflict(a, b, c, d, clearance = 0) {
-  const overlapX = Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x)) - Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x));
-  const overlapY = Math.min(Math.max(a.y, b.y), Math.max(c.y, d.y)) - Math.max(Math.min(a.y, b.y), Math.min(c.y, d.y));
-  if (clearance) {
-    if (a.x === b.x && c.x === d.x && overlapY > 0 && overlapX > -clearance) return true;
-    if (a.y === b.y && c.y === d.y && overlapX > 0 && overlapY > -clearance) return true;
-  }
-  if (overlapX < 0 || overlapY < 0) return false;
-  const side = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
-  const first = side(a, b, c);
-  const second = side(a, b, d);
-  if (!first && !second) return Math.max(overlapX, overlapY) > 0;
-  const same = (p, q) => p.x === q.x && p.y === q.y;
-  if (same(a, c) || same(a, d) || same(b, c) || same(b, d)) return false;
-  return first * second <= 0 && side(c, d, a) * side(c, d, b) <= 0;
-}
-
-function routePoints(from, to, boxes, routing, vertical, margin, occupied) {
-  const a = from.center;
-  const b = to.center;
-  if (from === to) {
-    const x = from.right + margin;
-    const y = from.top - margin;
-    return [a, { x, y: a.y }, { x, y }, { x: a.x, y }, a];
-  }
-  if (routing === "straight") return [a, b];
-  const candidates = [];
-  if (routing === "auto" || a.x === b.x || a.y === b.y) candidates.push([a, b]);
-  const viaX = x => [a, { x, y: a.y }, { x, y: b.y }, b];
-  const viaY = y => [a, { x: a.x, y }, { x: b.x, y }, b];
-  if (a.x !== b.x && a.y !== b.y) {
-    const horizontal = viaX((a.x + b.x) / 2);
-    const down = viaY((a.y + b.y) / 2);
-    candidates.push(...(vertical ? [down, horizontal] : [horizontal, down]));
-    candidates.push([a, { x: a.x, y: b.y }, b], [a, { x: b.x, y: a.y }, b]);
-  }
-
-  // Include neighboring boxes in the same rows and columns. A corner
-  // outside both layers lets a link go around a full fan of connections.
-  let left = Math.min(from.left, to.left);
-  let right = Math.max(from.right, to.right);
-  let top = Math.min(from.top, to.top);
-  let bottom = Math.max(from.bottom, to.bottom);
-  for (const box of boxes) {
-    if (box.left <= Math.max(a.x, b.x) && box.right >= Math.min(a.x, b.x) &&
-        box.top <= Math.max(a.y, b.y) && box.bottom >= Math.min(a.y, b.y)) {
-      left = Math.min(left, box.left);
-      right = Math.max(right, box.right);
-      top = Math.min(top, box.top);
-      bottom = Math.max(bottom, box.bottom);
+    delete edge.points;
+    delete edge.angle;
+    delete edge.shear;
+    edge.routing = options?.routing ?? edge.routing ?? "auto";
+    Object.assign(edge, start, { scaleX: 1, scaleY: 1, lineEnds, width: end.x - start.x, height: end.y - start.y });
+    edge.type = lineEnds === 2 ? "arrow" : "line";
+    if (points.length > 2) {
+      edge.type = "polyline";
+      edge.points = points.map(p => ({ x: p.x - start.x, y: p.y - start.y }));
     }
   }
-  const xs = [left - margin, right + margin];
-  const ys = [top - margin, bottom + margin];
-  if (a.x !== b.x) candidates.push(...ys.map(viaY));
-  if (a.y !== b.y) candidates.push(...xs.map(viaX));
-  for (const x of xs) {
-    for (const y of ys) {
-      candidates.push([a, { x, y: a.y }, { x, y }, { x: b.x, y }, b],
-        [a, { x: a.x, y }, { x, y }, { x, y: b.y }, b]);
-    }
-  }
-
-  let best = [a, b];
-  let bestConflicts = Infinity;
-  let bestLength = Infinity;
-  for (const path of candidates) {
-    let length = 0;
-    let conflicts = 0;
-    for (let i = 1; i < path.length; i++) {
-      const start = path[i - 1];
-      const end = path[i];
-      if (boxes.some(box => !(box === from && i === 1) && !(box === to && i === path.length - 1) &&
-        hitsBox(start, end, box, 6))) {
-        conflicts = Infinity;
-        break;
-      }
-      length += Math.hypot(end.x - start.x, end.y - start.y);
-      for (const segment of occupied) {
-        if (segmentsConflict(start, end, segment.start, segment.end, 12)) conflicts++;
-      }
-      if (conflicts > bestConflicts) break;
-    }
-    if (!Number.isFinite(conflicts)) continue;
-    if (conflicts === 0 && path.length === 2) return path;
-    // Prefer long clear runs to many small bends at the same distance.
-    length += (path.length - 2) * 16;
-    if (conflicts < bestConflicts || (conflicts === bestConflicts && length < bestLength)) {
-      best = path;
-      bestLength = length;
-      bestConflicts = conflicts;
-    }
-  }
-  return best;
 }
 
 function arrange(scene, options) {
@@ -500,35 +413,7 @@ function arrange(scene, options) {
   if (mode === "manual" || !nodes.length) return scene;
   check(nodes.length * edges.length <= 1000000, "Layout too large");
   placeNodes(nodes, edges, { mode, direction, gap, columns, autoSize });
-  const boxes = nodes.map(nodeBox);
-  const byId = new Map(boxes.map(box => [box.id, box]));
-  // Reserve short direct links first, without changing the drawing order.
-  const occupied = [];
-  function distance(edge) {
-    const a = byId.get(edge.from).center;
-    const b = byId.get(edge.to).center;
-    return Math.hypot(a.x - b.x, a.y - b.y);
-  }
-  edges.sort((a, b) => distance(a) - distance(b));
-  for (const edge of edges) {
-    const points = routePoints(byId.get(edge.from), byId.get(edge.to), boxes, routing,
-      direction === "TB", Math.max(12, Math.min(40, gap / 2)), occupied);
-    // Bound the pairwise work on very dense input.
-    if (occupied.length * edges.length < 1000000) {
-      for (let i = 1; i < points.length; i++) occupied.push({ start: points[i - 1], end: points[i] });
-    }
-    const start = points[0];
-    const end = points.at(-1);
-    const lineEnds = edge.type === "arrow" ? 2 : edge.lineEnds ?? 0;
-    for (const key of ["startConnectionAnchor", "endConnectionAnchor", "startConnectionDirection",
-      "endConnectionDirection", "connectionOffset", "points", "angle", "shear"]) delete edge[key];
-    Object.assign(edge, start, { scaleX: 1, scaleY: 1, lineEnds, width: end.x - start.x, height: end.y - start.y });
-    edge.type = lineEnds === 2 ? "arrow" : "line";
-    if (points.length > 2) {
-      edge.type = "polyline";
-      edge.points = points.map(p => ({ x: p.x - start.x, y: p.y - start.y }));
-    }
-  }
+  routeScene(scene, { routing, direction, gap });
   scene.fitOnOpen = true;
   return normalize(scene);
 }
@@ -631,9 +516,12 @@ function applyOperation(scene, command) {
   const item = find(id);
   const index = items.indexOf(item);
   switch (op) {
-    case "update":
-      items[index] = { ...item, ...(args.changes ?? args), id };
+    case "update": {
+      const changes = args.changes ?? args;
+      items[index] = { ...item, ...changes, id };
+      if (item.type === "polyline" && changes.points && !changes.routing) items[index].routing = "manual";
       break;
+    }
     case "move":
       item.x += args.dx ?? 0;
       item.y += args.dy ?? 0;
@@ -684,8 +572,18 @@ class Board {
     const commands = Array.isArray(batch) ? batch : batch?.operations;
     check(Array.isArray(commands) && commands.length && commands.length <= 1000, "Expected 1–1000 operations");
     const next = this.toJSON();
-    for (const command of commands) applyOperation(next, command);
-    this.#scene = normalize(next);
+    let moved = false;
+    for (const command of commands) {
+      if (command.op === "layout") moved = false;
+      const changes = command.changes ?? command;
+      if (command.op === "move" || (command.op === "update" && ("x" in changes || "y" in changes))) {
+        moved ||= next.objects.some(item => item.id === command.id && isNode(item));
+      }
+      applyOperation(next, command);
+    }
+    const scene = normalize(next);
+    if (moved) routeScene(scene);
+    this.#scene = scene;
     return this;
   }
   add(item, options) {

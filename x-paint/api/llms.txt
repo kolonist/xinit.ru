@@ -72,7 +72,13 @@ layered (dependency ranks). Direction LR or TB. Gap 16–2000. autoSize:false ke
 Layered and tree layouts reorder adjacent layers to reduce crossings without changing object order.
 Routing auto reserves short connections first and tries paths around nodes and existing lines.
 Use straight to disable detours or orthogonal to prefer right angles. Routing is best effort,
-especially on dense graphs. Run layout again after moving nodes. Inspect the result with validate().
+especially on dense graphs. Inspect the result with validate().
+Dragging a block, using arrow keys, or changing x/y with move or update automatically reroutes
+fully connected lines without rearranging nodes. A free path can become straight again.
+Per-line routing: auto, orthogonal, straight (no detours), manual (keep bends).
+Editing a bend switches to manual. Set routing:"auto" to opt back in for the next move.
+An explicit layout replaces even manual routes. On large scenes the editor may defer
+rerouting until release or only track the endpoints to keep dragging responsive.
 EDGE_CROSSING includes overlapping segments and T-junctions, excluding shared endpoints.
 Warnings: OBJECT_OVERLAP, TEXT_OVERFLOW, EDGE_CROSSES_NODE, EDGE_CROSSING, EMPTY_SHAPE,
 CHECK_LIMIT (partial check). These use bounding boxes and estimated font metrics.

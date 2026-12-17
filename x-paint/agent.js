@@ -24,6 +24,7 @@ function installPaintAPI() {
     await paintReady;
     if (busy || app.inert || gesture || textEdit || crop || polylineDraft || regionExportAction ||
       clearDialog.open || boardsDialog.open || shareLimitDialog.open) throw new Error("EDITOR_BUSY");
+    const hadCanvasFocus = document.activeElement === canvas;
     busy = true;
     app.inert = true;
     try {
@@ -31,6 +32,7 @@ function installPaintAPI() {
       return await action(XPaint);
     } finally {
       app.inert = false;
+      if (hadCanvasFocus && document.activeElement === document.body) canvas.focus({ preventScroll: true });
       busy = false;
     }
   }

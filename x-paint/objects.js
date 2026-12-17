@@ -530,6 +530,54 @@ function updateLineConnections(line, startShape, endShape) {
   }
 }
 
+function isRoutingObstacle(object) {
+  return object.shapeId || object.type === "image" || (object.type === "text" && !object.labelShapeId);
+}
+
+function reroutePaintConnections(items, preview = false) {
+  if (!items.some(item => item.startShapeId && item.endShapeId)) return;
+  const obstacles = items.filter(isRoutingObstacle);
+  const lines = items.filter(hasLineEnds);
+  // Keep the existing endpoint tracking on very large scenes during a drag.
+  if (lines.length * (obstacles.length + lines.length) > (preview ? 20000 : 1000000)) return;
+  const boxes = obstacles.map(item => {
+    const bounds = worldBounds(item);
+    const center = item.shapeId ? shapeCenter(item) : {
+      x: (bounds.left + bounds.right) / 2, y: (bounds.top + bounds.bottom) / 2,
+    };
+    return { ...bounds, center, id: item.shapeId ?? item };
+  });
+  const shapes = new Map(obstacles.filter(item => item.shapeId).map(item => [item.shapeId, item]));
+  function port(id, anchor) {
+    const shape = shapes.get(id);
+    if (!shape || !anchor) return undefined;
+    const point = connectionAnchorGeometry(shapeConnectionGeometry(shape), anchor);
+    if (!Array.isArray(point)) return point;
+    const [start, end] = point;
+    return { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+  }
+  const links = lines.map(item => ({
+    ports: { start: port(item.startShapeId, item.startConnectionAnchor), end: port(item.endShapeId, item.endConnectionAnchor) },
+    item, from: item.startShapeId, to: item.endShapeId,
+    vertices: lineVertices(item).map(point => objectToWorld(item, point)),
+  }));
+  for (const [line, path] of paintProjectCodec.routeConnections(boxes, links)) {
+    if (path.length === 2 && isSegment(line)) continue;
+    line.routing ??= "auto";
+    if (path.length === 2) {
+      line.type = "line";
+      line.points = undefined;
+      Object.assign(line, path[0]);
+      setShapeEnd(line, worldToObject(line, path[1]));
+    } else {
+      line.type = "polyline";
+      line.end = undefined;
+      Object.assign(line, path[0]);
+      setPolylinePoints(line, path.map(point => worldToObject(line, point)));
+    }
+  }
+}
+
 function syncLineConnections(objects, clearMissing = false) {
   if (!objects.some(hasLineConnections)) return;
   const shapes = new Map(objects.filter(object => object.shapeId).map(object => [object.shapeId, object]));
