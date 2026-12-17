@@ -22,6 +22,17 @@
   margin-inline: var(--paint-inset);
 }
 
+.paint-api-link {
+  display: inline-flex;
+  align-items: center;
+  height: var(--site-control-height);
+  padding-inline: 0.65rem;
+}
+
+.top-menu .paint-api-link:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+
 .paint-app {
   display: grid;
   flex: 1;
