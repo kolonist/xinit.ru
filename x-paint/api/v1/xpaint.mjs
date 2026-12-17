@@ -482,20 +482,27 @@ function inspect(scene) {
 const operations = ["add", "update", "remove", "move", "resize", "rotate", "duplicate",
   "connect", "disconnect", "group", "ungroup", "reorder", "layout"];
 
-// Compare the final geometry once per batch. A layout has already routed
-// its own nodes, so only subsequent changes need another pass.
-function obstaclesChanged(before, after) {
-  const nodes = new Map(before.filter(isNode).map(item => [item.id, item]));
+function affectsRouting(item) {
+  return isNode(item) || lineTypes.includes(item.type);
+}
+
+// Compare node geometry and connector membership once per batch, after the last layout.
+function routingInputsChanged(before, after) {
+  const previous = new Map(before.filter(affectsRouting).map(item => [item.id, item]));
   for (const item of after) {
-    if (!isNode(item)) continue;
-    const original = nodes.get(item.id);
+    if (!affectsRouting(item)) continue;
+    const original = previous.get(item.id);
     if (!original || original.type !== item.type) return true;
+    previous.delete(item.id);
+    if (lineTypes.includes(item.type)) {
+      if (original.from !== item.from || original.to !== item.to) return true;
+      continue;
+    }
     const a = nodeBox(original);
     const b = nodeBox(item);
     if (a.left !== b.left || a.top !== b.top || a.right !== b.right || a.bottom !== b.bottom) return true;
-    nodes.delete(item.id);
   }
-  return nodes.size !== 0;
+  return previous.size !== 0;
 }
 
 function applyOperation(scene, command) {
@@ -592,11 +599,11 @@ class Board {
     for (const command of commands) {
       applyOperation(next, command);
       if (command.op === "layout" && command.mode !== "manual") {
-        baseline = next.objects.filter(isNode).map(item => ({ ...item }));
+        baseline = next.objects.filter(affectsRouting).map(item => ({ ...item }));
       }
     }
     const scene = normalize(next);
-    if (scene.objects.some(item => item.from && item.to) && obstaclesChanged(baseline, scene.objects)) {
+    if (scene.objects.some(item => item.from && item.to) && routingInputsChanged(baseline, scene.objects)) {
       routeScene(scene);
     }
     this.#scene = scene;

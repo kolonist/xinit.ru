@@ -464,6 +464,28 @@ function routePoints(from, to, boxes, routing, vertical, margin, occupied, ports
     }
   }
 
+  // A crossing connector can extend far beyond the two endpoint boxes.
+  // Try lanes beyond the whole connector, including its endpoint shapes.
+  let outerLeft = left;
+  let outerRight = right;
+  let outerTop = top;
+  let outerBottom = bottom;
+  for (const { start, end, bounds } of occupied) {
+    if (!segmentsConflict(direct[0], direct[1], start, end)) continue;
+    outerLeft = Math.min(outerLeft, bounds.left);
+    outerRight = Math.max(outerRight, bounds.right);
+    outerTop = Math.min(outerTop, bounds.top);
+    outerBottom = Math.max(outerBottom, bounds.bottom);
+  }
+  if (a.x !== b.x) {
+    if (outerTop < top) candidates.push(viaY(outerTop - margin));
+    if (outerBottom > bottom) candidates.push(viaY(outerBottom + margin));
+  }
+  if (a.y !== b.y) {
+    if (outerLeft < left) candidates.push(viaX(outerLeft - margin));
+    if (outerRight > right) candidates.push(viaX(outerRight + margin));
+  }
+
   let best = direct;
   let bestConflicts = Infinity;
   let bestLength = Infinity;
@@ -507,9 +529,21 @@ function routeConnections(boxes, links, { routing, direction, gap = 80 } = {}) {
   const byId = new Map(boxes.map(box => [box.id, box]));
   const occupied = [];
   const automatic = [];
-  function reserve(points) {
+  function reserve(points, from, to) {
+    const bounds = {
+      left: Math.min(from?.left ?? Infinity, to?.left ?? Infinity),
+      right: Math.max(from?.right ?? -Infinity, to?.right ?? -Infinity),
+      top: Math.min(from?.top ?? Infinity, to?.top ?? Infinity),
+      bottom: Math.max(from?.bottom ?? -Infinity, to?.bottom ?? -Infinity),
+    };
+    for (const point of points) {
+      bounds.left = Math.min(bounds.left, point.x);
+      bounds.right = Math.max(bounds.right, point.x);
+      bounds.top = Math.min(bounds.top, point.y);
+      bounds.bottom = Math.max(bounds.bottom, point.y);
+    }
     for (let i = 1; i < points.length && occupied.length * links.length < 1000000; i++) {
-      occupied.push({ start: points[i - 1], end: points[i] });
+      occupied.push({ start: points[i - 1], end: points[i], bounds });
     }
   }
   for (const { item, from, to, vertices, ports } of links) {
@@ -517,7 +551,10 @@ function routeConnections(boxes, links, { routing, direction, gap = 80 } = {}) {
     const end = byId.get(to);
     const mode = routing ?? item.routing ?? (item.type === "polyline" && vertices.length > 2 ? "manual" : "auto");
     if (!start || !end || mode === "manual" || (!routing && mode === "straight")) {
-      reserve(vertices);
+      const fixed = vertices.slice();
+      if (start) fixed[0] = ports?.start ?? start.center;
+      if (end) fixed[fixed.length - 1] = ports?.end ?? end.center;
+      reserve(fixed, start, end);
       continue;
     }
     const dx = end.center.x - start.center.x;
@@ -531,7 +568,7 @@ function routeConnections(boxes, links, { routing, direction, gap = 80 } = {}) {
   const margin = Math.max(12, Math.min(40, gap / 2));
   for (const { item, start, end, mode, vertical, ports } of automatic) {
     const points = routePoints(start, end, boxes, mode, vertical, margin, occupied, ports);
-    reserve(points);
+    reserve(points, start, end);
     routes.set(item, points);
   }
   return routes;

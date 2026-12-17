@@ -73,8 +73,9 @@ Layered and tree layouts reorder adjacent layers to reduce crossings without cha
 Routing auto reserves short connections first and tries paths around nodes and existing lines.
 Use straight to disable detours or orthogonal to prefer right angles. Routing is best effort,
 especially on dense graphs. Inspect the result with validate().
-Moving, resizing, adding, duplicating or deleting a block automatically reroutes fully connected
-lines without rearranging nodes. A free path can become straight again. In the editor, drag a
+Moving, resizing, adding, duplicating or deleting a block, or adding or removing a connector,
+automatically reroutes fully connected lines without rearranging nodes. Free and manual lines
+reserve their paths. A clear path can become straight again. In the editor, drag a
 corner or side to preview routes during resize. The SDK reroutes once per batch after edits.
 Per-line routing: auto, orthogonal, straight (no detours), manual (keep bends).
 Editing a bend switches to manual. Set routing:"auto" to opt back in for the next geometry change.

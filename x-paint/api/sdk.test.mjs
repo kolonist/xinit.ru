@@ -229,3 +229,33 @@ test("obstacles added after a layout reroute only automatic connectors", () => {
   board.apply([{ op: "remove", id: "c" }]);
   assert.deepEqual(board.toJSON().objects.find(item => item.from).points, link.points);
 });
+
+test("a new crossing arrow reroutes an existing connector until the crossing is removed", async () => {
+  const board = XPaint.create({ objects: [
+    { type: "rect", id: "a", x: 0, y: 250 }, { type: "rect", id: "b", x: 760, y: 250 },
+    { type: "rect", id: "c", x: 380, y: 100 }, { type: "rect", id: "d", x: 380, y: 400 },
+    { type: "arrow", id: "old", from: "a", to: "b", lineStyle: "dashed" },
+  ] });
+  const nodes = board.toJSON().objects.slice(0, 4);
+  board.connect("c", "d", { id: "new" });
+  assert.equal(board.toJSON().objects[4].type, "polyline");
+  assert.deepEqual(board.validate().warnings, []);
+  const copy = await XPaint.fromURL(await board.share());
+  copy.apply([{ op: "remove", id: "new" }]);
+  const objects = copy.toJSON().objects;
+  assert.deepEqual(objects.slice(0, 4), nodes);
+  const old = objects[4];
+  assert.deepEqual([old.type, old.from, old.to, old.lineStyle], ["arrow", "a", "b", "dashed"]);
+  assert.equal(old.points, undefined);
+});
+
+test("adding and removing a free arrow leaves manual bends in place", () => {
+  const board = XPaint.fromJSON(example);
+  board.add("arrow", { id: "free", x: 260, y: 10, width: 0, height: 320 });
+  const routed = board.toJSON().objects.find(item => item.id === "query");
+  assert.equal(routed.type, "polyline");
+  assert.deepEqual(board.validate().warnings, []);
+  board.update("query", { routing: "manual" });
+  board.apply([{ op: "remove", id: "free" }]);
+  assert.deepEqual(board.toJSON().objects.at(-1).points, routed.points);
+});

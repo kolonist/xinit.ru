@@ -2357,26 +2357,31 @@ function snapshotDrawing(previous = new Map()) {
   });
 }
 
-function routingObstaclesChanged(previous) {
+function routingInputsChanged(previous) {
   const geometry = ["x", "y", "scaleX", "scaleY", "angle", "shear", "end", "shapeAdjustments", "source", "text"];
   let count = 0;
   for (const object of objects) {
-    if (!isRoutingObstacle(object)) continue;
+    if (!isRoutingObstacle(object) && !hasLineEnds(object)) continue;
     count++;
     const before = previous.get(object)?.state;
+    if (hasLineEnds(object)) {
+      if (!hasLineEnds(before) || object.startShapeId !== before.startShapeId ||
+        object.endShapeId !== before.endShapeId) return true;
+      continue;
+    }
     if (!before || !isRoutingObstacle(before) || geometry.some(key =>
       (object[key] ?? propertyDefaults[key]) !== (before[key] ?? propertyDefaults[key]))) return true;
   }
   for (const { state } of previous.values()) {
-    if (isRoutingObstacle(state)) count--;
+    if (isRoutingObstacle(state) || hasLineEnds(state)) count--;
   }
   return count !== 0;
 }
 
 function commitSceneEdit({ routesReady = false } = {}) {
   const previous = new Map(committedObjects.map(entry => [entry.object, entry]));
-  // Include new, pasted and deleted obstacles in the same Undo step as their routes.
-  if (!routesReady && objects.some(hasLineConnections) && routingObstaclesChanged(previous)) {
+  // Keep edits to nodes and connections in the same Undo step as the new routes.
+  if (!routesReady && objects.some(hasLineConnections) && routingInputsChanged(previous)) {
     reroutePaintConnections(objects);
   }
   syncLineConnections(objects, true);
