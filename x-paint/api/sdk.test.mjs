@@ -191,3 +191,41 @@ test("moving nodes respects manual bends and explicit routing modes", async () =
   copy.update("b", { y: 300 });
   assert.equal(copy.toJSON().objects.at(-1).type, "arrow");
 });
+
+test("adding, resizing, duplicating and removing obstacles updates existing arrows", async () => {
+  const board = XPaint.create({ objects: [
+    { type: "rect", id: "a", y: 120 }, { type: "rect", id: "b", x: 620, y: 120 },
+    { type: "arrow", id: "link", from: "a", to: "b", lineStyle: "dotted" },
+  ] });
+  const checkLink = type => {
+    const link = board.toJSON().objects.find(item => item.id === "link");
+    assert.deepEqual([link.type, link.from, link.to, link.lineStyle], [type, "a", "b", "dotted"]);
+    assert.deepEqual(board.validate().warnings, []);
+  };
+  board.add("rect", { id: "block", x: 300, y: 0, height: 210 });
+  checkLink("polyline");
+  board.apply([{ op: "resize", id: "block", width: 160, height: 80 }]);
+  checkLink("arrow");
+  board.update("block", { height: 210 });
+  checkLink("polyline");
+  board.apply([{ op: "remove", id: "block" }]);
+  checkLink("arrow");
+  board.apply([{ op: "duplicate", id: "a", newId: "copy", dx: 280, dy: 0 }]);
+  checkLink("polyline");
+  board.apply([{ op: "remove", id: "copy" }]);
+  checkLink("arrow");
+});
+
+test("obstacles added after a layout reroute only automatic connectors", () => {
+  const board = XPaint.create({ nodes: [{ id: "a" }, { id: "b" }], edges: [["a", "b"]] });
+  board.apply([
+    { op: "layout", mode: "horizontal", gap: 360 },
+    { op: "add", object: { id: "c", type: "rect", x: 300, y: 50 } },
+  ]);
+  assert.deepEqual(board.validate().warnings, []);
+  const link = board.toJSON().objects.find(item => item.from);
+  assert.equal(link.type, "polyline");
+  board.update(link.id, { routing: "manual" });
+  board.apply([{ op: "remove", id: "c" }]);
+  assert.deepEqual(board.toJSON().objects.find(item => item.from).points, link.points);
+});

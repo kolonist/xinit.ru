@@ -1659,7 +1659,7 @@ function arrangeSelection(axis, distribute) {
 }
 
 function resizeSelection(point, constrained) {
-  const { transforms, labels, fixed, handle, start, frame } = gesture;
+  const { fixed, handle, start, frame } = gesture;
   const local = worldToObject(frame, point);
   const dx = handle.x - fixed.x;
   const dy = handle.y - fixed.y;
@@ -1671,7 +1671,7 @@ function resizeSelection(point, constrained) {
   let ratioX = Math.max(minSize / Math.abs(dx), proposedX / dx);
   let ratioY = Math.max(minSize / Math.abs(dy), proposedY / dy);
   if (constrained || singleSelection()?.type === "text") ratioX = ratioY = uniformRatio;
-  applySelectionResize({ transforms, labels, fixed, frame }, ratioX, ratioY, uniformRatio);
+  applySelectionResize(gesture, ratioX, ratioY, uniformRatio);
 }
 
 function resizeSide(point) {
@@ -1682,11 +1682,15 @@ function resizeSide(point) {
   applySelectionResize(gesture, 1, ratio, 1);
 }
 
-function applySelectionResize({ transforms, labels, fixed, frame }, ratioX, ratioY, uniformRatio) {
+function applySelectionResize(resize, ratioX, ratioY, uniformRatio) {
+  const { transforms, labels, fixed, frame } = resize;
   if (ratioX === 1 && ratioY === 1) {
+    if (resize.reroute) restoreGestureConnections();
+    resize.reroute = false;
     for (const { object, geometry, ...transform } of transforms) Object.assign(object, geometry, transform);
     return;
   }
+  resize.reroute = transforms.some(({ object }) => isRoutingObstacle(object));
   for (const original of transforms) {
     const { object, scaleX, scaleY, angle, shear } = original;
     if (labels.has(object)) continue;
@@ -1899,7 +1903,7 @@ function movePointer(event) {
       const dx = point.x - gesture.start.x;
       const dy = point.y - gesture.start.y;
       if (gesture.movesNode) {
-        if (!dx && !dy && gesture.reroute) restoreMovedConnections();
+        if (!dx && !dy && gesture.reroute) restoreGestureConnections();
         gesture.reroute = Boolean(dx || dy);
       }
       for (const { object, x, y, geometry } of gesture.transforms) {
@@ -1964,14 +1968,14 @@ function movePointer(event) {
   requestDraw();
 }
 
-function restoreMovedConnections() {
+function restoreGestureConnections() {
   for (const { object, state } of committedObjects) {
     if (hasLineConnections(state)) Object.assign(object, state);
   }
 }
 
 function cancelGesture() {
-  if (gesture?.reroute) restoreMovedConnections();
+  if (gesture?.reroute) restoreGestureConnections();
   if (gesture?.transforms) {
     for (const { object, geometry, ...transform } of gesture.transforms) Object.assign(object, geometry, transform);
   }
@@ -2010,7 +2014,7 @@ function finishPointer(event, cancelled) {
   } else if (gesture?.id === event.pointerId) {
     if (cancelled) cancelGesture();
     else {
-      const { kind, start, bounds, toggleObject, reroute } = gesture;
+      const { kind, start, bounds, toggleObject } = gesture;
       const dragged = threshold => distanceBetween(start, worldPoint(screenPoint(event))) * view.zoom >= threshold;
       const clickedObject = primaryModifier(event) && (
         (kind === "stroke" && draft.points.length === 1) || kind === "shape" || kind === "text"
@@ -2044,7 +2048,6 @@ function finishPointer(event, cancelled) {
         }));
       }
       if (kind === "exportRegion") exportSelectedRegion(bounds);
-      if (reroute) reroutePaintConnections(objects);
       if (["move", "resize", "resizeSide", "rotate", "endpoint", "polylineVertex", "adjustShape"].includes(kind)) commitSceneEdit();
       if (kind === "pan") persistScene(false);
     }
@@ -2341,8 +2344,7 @@ async function pasteImage() {
   if (!pasted && generation === sceneGeneration) announce("pasteUnavailable");
 }
 
-function snapshotDrawing() {
-  const previous = new Map(committedObjects.map(entry => [entry.object, entry]));
+function snapshotDrawing(previous = new Map()) {
   return objects.map(object => {
     const entry = previous.get(object);
     if (entry && editableProperties.every(key =>
@@ -2355,9 +2357,30 @@ function snapshotDrawing() {
   });
 }
 
-function commitSceneEdit() {
+function routingObstaclesChanged(previous) {
+  const geometry = ["x", "y", "scaleX", "scaleY", "angle", "shear", "end", "shapeAdjustments", "source", "text"];
+  let count = 0;
+  for (const object of objects) {
+    if (!isRoutingObstacle(object)) continue;
+    count++;
+    const before = previous.get(object)?.state;
+    if (!before || !isRoutingObstacle(before) || geometry.some(key =>
+      (object[key] ?? propertyDefaults[key]) !== (before[key] ?? propertyDefaults[key]))) return true;
+  }
+  for (const { state } of previous.values()) {
+    if (isRoutingObstacle(state)) count--;
+  }
+  return count !== 0;
+}
+
+function commitSceneEdit({ routesReady = false } = {}) {
+  const previous = new Map(committedObjects.map(entry => [entry.object, entry]));
+  // Include new, pasted and deleted obstacles in the same Undo step as their routes.
+  if (!routesReady && objects.some(hasLineConnections) && routingObstaclesChanged(previous)) {
+    reroutePaintConnections(objects);
+  }
   syncLineConnections(objects, true);
-  const edited = snapshotDrawing();
+  const edited = snapshotDrawing(previous);
   if (edited.length !== committedObjects.length || edited.some((entry, index) => entry !== committedObjects[index])) {
     undoHistory.push(committedObjects);
     if (undoHistory.length > undoLimit) undoHistory.shift();
@@ -3058,7 +3081,6 @@ canvas.addEventListener("keydown", event => {
         object.x += x * step / view.zoom;
         object.y += y * step / view.zoom;
       }
-      if ([...selection].some(isRoutingObstacle)) reroutePaintConnections(objects);
       commitSceneEdit();
     } else {
       view.x -= x * step;

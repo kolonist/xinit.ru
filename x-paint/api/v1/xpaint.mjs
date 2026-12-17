@@ -482,6 +482,22 @@ function inspect(scene) {
 const operations = ["add", "update", "remove", "move", "resize", "rotate", "duplicate",
   "connect", "disconnect", "group", "ungroup", "reorder", "layout"];
 
+// Compare the final geometry once per batch. A layout has already routed
+// its own nodes, so only subsequent changes need another pass.
+function obstaclesChanged(before, after) {
+  const nodes = new Map(before.filter(isNode).map(item => [item.id, item]));
+  for (const item of after) {
+    if (!isNode(item)) continue;
+    const original = nodes.get(item.id);
+    if (!original || original.type !== item.type) return true;
+    const a = nodeBox(original);
+    const b = nodeBox(item);
+    if (a.left !== b.left || a.top !== b.top || a.right !== b.right || a.bottom !== b.bottom) return true;
+    nodes.delete(item.id);
+  }
+  return nodes.size !== 0;
+}
+
 function applyOperation(scene, command) {
   const { op, id, ids, ...args } = command;
   check(operations.includes(op), "Unknown operation: " + op);
@@ -572,17 +588,17 @@ class Board {
     const commands = Array.isArray(batch) ? batch : batch?.operations;
     check(Array.isArray(commands) && commands.length && commands.length <= 1000, "Expected 1–1000 operations");
     const next = this.toJSON();
-    let moved = false;
+    let baseline = this.#scene.objects;
     for (const command of commands) {
-      if (command.op === "layout") moved = false;
-      const changes = command.changes ?? command;
-      if (command.op === "move" || (command.op === "update" && ("x" in changes || "y" in changes))) {
-        moved ||= next.objects.some(item => item.id === command.id && isNode(item));
-      }
       applyOperation(next, command);
+      if (command.op === "layout" && command.mode !== "manual") {
+        baseline = next.objects.filter(isNode).map(item => ({ ...item }));
+      }
     }
     const scene = normalize(next);
-    if (moved) routeScene(scene);
+    if (scene.objects.some(item => item.from && item.to) && obstaclesChanged(baseline, scene.objects)) {
+      routeScene(scene);
+    }
     this.#scene = scene;
     return this;
   }

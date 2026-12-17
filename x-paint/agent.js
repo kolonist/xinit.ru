@@ -78,7 +78,7 @@ function installPaintAPI() {
     objects.length = 0;
     for (const item of next) objects.push(item);
     activeTool = objects.length ? "select" : "brush";
-    commitSceneEdit();
+    commitSceneEdit({ routesReady: true });
     updateControls();
     await pendingSceneSave;
     return board.toJSON();
