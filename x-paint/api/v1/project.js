@@ -26,6 +26,7 @@ function packPaintProject(scene, forLink = false) {
   const { view, color, backgroundColor, fillEnabled, fillTransparency, strokeWeights, lineStyle } = scene;
   const settings = [view.x, view.y, view.zoom, color, backgroundColor, fillEnabled, fillTransparency,
     strokeWeights.stroke, strokeWeights.marker, paintProjectLineStyles.indexOf(lineStyle), scene.lineEnds ?? 0];
+  if (scene.fitOnOpen) settings.push(true);
   const parts = [];
   const images = new Map();
   let offset = 0;
@@ -301,7 +302,7 @@ async function unpackPaintProject(project) {
       objects[index][end === 0 ? "startShapeId" : "endShapeId"] = target.shapeId;
     }
   });
-  return { objects, view: { x: viewX, y: viewY, zoom }, color, backgroundColor, fillEnabled, fillTransparency,
+  return { objects, fitOnOpen: settings[11] === true, view: { x: viewX, y: viewY, zoom }, color, backgroundColor, fillEnabled, fillTransparency,
     strokeWeights: { stroke, marker }, lineStyle: paintProjectLineStyles[style], lineEnds };
 }
 

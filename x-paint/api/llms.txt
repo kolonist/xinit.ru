@@ -36,3 +36,25 @@ points are local [{x,y},...] for polyline (2+) and brush/marker (start at 0,0).
 image needs data (base64 raster data URL) and source:{x:0,y:0,width:...,height:...}
 in original pixels. Use scaleX/scaleY for image and text sizing.
 Limits: 5000 objects, 250000 points total, 32 MiB of image data URLs.
+
+# Live editor: /x-paint/
+Run in the editor tab (not the documentation tab). No installation required.
+  await window.xpaint.ready;
+  const scene = await fetch("/x-paint/api/examples/architecture.json").then(r => r.json());
+  await window.xpaint.create(scene); // new local board
+  await window.xpaint.apply([{op:"update", id:"db", label:"Primary", color:"#65e6b5"},
+    {op:"move", id:"api", dx:10, dy:20}]);
+  await window.xpaint.fit();
+  console.log(await window.xpaint.share());
+  const png = await window.xpaint.preview(); // PNG data URL
+All live methods are async. Read an existing open board with getScene() before editing.
+Use exportPNG() or exportProject() for Blobs, validate() for geometry warnings,
+capabilities() for supported types/commands, undo() to revert the last batch.
+Wait for your previous call and any manual gesture to finish (EDITOR_BUSY).
+Open JSON or .xpaint in the editor with Ctrl/Cmd+O or drop on the canvas.
+The SDK and live editor both accept apply(array) and apply({operations:array}).
+See v1/commands.json for one runnable batch covering the commands on architecture.json.
+Update accepts inline properties or changes:{...}. Angles are absolute radians.
+Remove also removes attached lines. Disconnect detaches both ends. Reorder index starts at 0.
+A batch fails atomically on invalid input. SDK scenes fit on first open unless view is set;
+use fitOnOpen:true to force it. Browser-only WebMCP tools use the xpaint_ prefix.

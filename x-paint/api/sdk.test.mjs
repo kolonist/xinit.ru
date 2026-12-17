@@ -52,3 +52,13 @@ test("oversized links fall back to a project", async () => {
   const { file } = await XPaint.create({ objects }).publish();
   assert.equal((await XPaint.fromProject(file)).toJSON().objects.length, objects.length);
 });
+
+test("apply a documented batch atomically", async () => {
+  const board = XPaint.fromJSON(example);
+  board.apply(await json("v1/commands.json"));
+  const edited = board.toJSON();
+  assert.equal(edited.objects[0].id, "cache");
+  assert.equal(edited.objects.find(item => item.id === "db").label, "SQL v2");
+  assert.throws(() => board.apply([{ op: "remove", id: "db" }, { op: "update", id: "missing" }]));
+  assert.deepEqual(board.toJSON(), edited);
+});

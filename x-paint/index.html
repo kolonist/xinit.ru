@@ -14,13 +14,14 @@
   <link rel="stylesheet" href="styles.css?v=2">
   <script src="../site-language.js" defer></script>
   <script src="routes.js" defer></script>
-  <script src="api/v1/project.js" defer></script>
+  <script src="api/v1/project.js?v=4" defer></script>
   <script src="objects.js?v=3" defer></script>
-  <script src="localization.js" defer></script>
+  <script src="localization.js?v=4" defer></script>
   <script src="highlighter.js" defer></script>
   <script src="storage.js?v=3" defer></script>
   <script src="export.js" defer></script>
-  <script src="script.js?v=3" defer></script>
+  <script src="script.js?v=4" defer></script>
+  <script src="agent.js" defer></script>
 </head>
 <body class="paint-page">
   <header class="site-bar">
@@ -177,7 +178,7 @@
       </div>
       <div class="control-group zoom-controls" id="zoom-tools" role="group" data-i18n-label="zoom" aria-label="Масштаб"></div>
     </section>
-    <input type="file" id="paint-file" accept="image/*,.xpaint" hidden>
+    <input type="file" id="paint-file" accept="image/*,.xpaint,.json" hidden>
   </main>
 
   <dialog class="panel paint-dialog" id="boards-dialog" aria-labelledby="boards-title">

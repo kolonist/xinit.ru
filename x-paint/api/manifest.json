@@ -6,5 +6,7 @@
   "schema": "v1/schema.json",
   "types": "v1/shapes.json",
   "examples": ["examples/architecture.json"],
+  "editor": "../",
+  "commands": "v1/commands.json",
   "formats": ["json", "xpaint", "#paint="]
 }

@@ -26,7 +26,7 @@ function identifier(value) {
 
 function normalize(scene) {
   check(scene && (scene.version ?? 1) === 1 && Array.isArray(scene.objects), "Expected v1 {objects: [...]}");
-  for (const key of Object.keys(scene)) check(["version", "objects", "view"].includes(key), "Invalid scene field: " + key);
+  for (const key of Object.keys(scene)) check(["version", "objects", "view", "fitOnOpen"].includes(key), "Invalid scene field: " + key);
   check(scene.objects.length <= 5000, "Too many objects");
   const objects = structuredClone(scene.objects);
   const ids = new Map();
@@ -92,7 +92,8 @@ function normalize(scene) {
   }
   const view = structuredClone(scene.view ?? defaults.view);
   check(number(view.x) && number(view.y) && number(view.zoom, 0.1, 8), "Invalid view");
-  return { version: 1, objects, view };
+  check(scene.fitOnOpen == null || typeof scene.fitOnOpen === "boolean", "Invalid fitOnOpen");
+  return { version: 1, objects, view, fitOnOpen: scene.fitOnOpen ?? !scene.view };
 }
 
 function imageBlob(data) {
@@ -138,17 +139,18 @@ function toSavedScene(scene) {
         scaleX: scale, scaleY: scale, groupId: object.groupId, labelShapeId: id, autoLabel: true });
     }
   }
-  return { ...structuredClone(defaults), view: scene.view, objects };
+  return { ...structuredClone(defaults), view: scene.view, fitOnOpen: scene.fitOnOpen, objects };
 }
 
 async function fromSavedScene(saved) {
   const shapes = new Map();
   const labels = new Map();
+  const reserved = new Set(saved.objects.map(item => item.apiId));
   const ids = new Set();
   const names = new Map();
   for (const [index, object] of saved.objects.entries()) {
     let id = object.apiId ?? "object-" + (index + 1);
-    while (ids.has(id)) id = crypto.randomUUID();
+    while (ids.has(id) || (!object.apiId && reserved.has(id))) id = crypto.randomUUID();
     ids.add(id);
     names.set(object, id);
     if (object.shapeId) shapes.set(object.shapeId, id);
@@ -173,7 +175,75 @@ async function fromSavedScene(saved) {
     }
     objects.push(item);
   }
-  return new Board({ objects, view: saved.view });
+  return new Board({ objects, view: saved.view, fitOnOpen: saved.fitOnOpen });
+}
+
+const operations = ["add", "update", "remove", "move", "resize", "rotate", "duplicate",
+  "connect", "disconnect", "group", "ungroup", "reorder"];
+
+function applyOperation(scene, command) {
+  const { op, id, ids, ...args } = command;
+  check(operations.includes(op), "Unknown operation: " + op);
+  const items = scene.objects;
+  const find = name => {
+    const item = items.find(value => value.id === name);
+    check(item, "Unknown id: " + name);
+    return item;
+  };
+  if (op === "add") {
+    items.push({ x: 0, y: 0, ...args.object });
+    return;
+  }
+  if (op === "connect") {
+    items.push({ id: id ?? crypto.randomUUID(), type: "arrow", ...args });
+    return;
+  }
+  if (op === "group" || op === "ungroup") {
+    check(Array.isArray(ids) && ids.length, "Expected ids");
+    const group = args.groupId ?? crypto.randomUUID();
+    for (const name of ids) {
+      const item = find(name);
+      if (op === "group") item.groupId = group;
+      else delete item.groupId;
+    }
+    return;
+  }
+  const item = find(id);
+  const index = items.indexOf(item);
+  switch (op) {
+    case "update":
+      items[index] = { ...item, ...(args.changes ?? args), id };
+      break;
+    case "move":
+      item.x += args.dx ?? 0;
+      item.y += args.dy ?? 0;
+      break;
+    case "resize":
+      check(number(args.width) && number(args.height), "Expected width and height");
+      Object.assign(item, { width: args.width, height: args.height });
+      break;
+    case "rotate":
+      check(number(args.angle), "Expected angle in radians");
+      item.angle = args.angle;
+      break;
+    case "duplicate":
+      items.push({ ...item, id: args.newId, groupId: undefined,
+        x: item.x + (args.dx ?? 24), y: item.y + (args.dy ?? 24) });
+      break;
+    case "reorder":
+      check(Number.isInteger(args.index) && args.index >= 0 && args.index < items.length, "Invalid layer");
+      items.splice(index, 1);
+      items.splice(args.index, 0, item);
+      break;
+    case "disconnect":
+      check(lineTypes.includes(item.type), "Expected a line");
+      for (const key of ["from", "to", "startConnectionDirection", "endConnectionDirection",
+        "startConnectionAnchor", "endConnectionAnchor", "connectionOffset"]) delete item[key];
+      break;
+    case "remove":
+      scene.objects = items.filter(value => value !== item && value.from !== id && value.to !== id);
+      break;
+  }
 }
 
 class Board {
@@ -190,18 +260,20 @@ class Board {
     }
     return { valid: true, warnings };
   }
-  add(item, options) {
-    const object = typeof item === "string" ? { ...options, type: item } : item;
-    this.#scene = normalize({ ...this.#scene, objects: [...this.#scene.objects, object] });
-    return this;
-  }
-  update(id, changes) {
+  apply(batch) {
+    const commands = Array.isArray(batch) ? batch : batch?.operations;
+    check(Array.isArray(commands) && commands.length && commands.length <= 1000, "Expected 1–1000 operations");
     const next = this.toJSON();
-    const item = next.objects.find(object => object.id === id);
-    check(item, "Unknown id: " + id);
-    next.objects[next.objects.indexOf(item)] = { ...item, ...changes, id };
+    for (const command of commands) applyOperation(next, command);
     this.#scene = normalize(next);
     return this;
+  }
+  add(item, options) {
+    const object = typeof item === "string" ? { ...options, type: item } : item;
+    return this.apply([{ op: "add", object }]);
+  }
+  update(id, changes) {
+    return this.apply([{ op: "update", id, changes }]);
   }
   connect(from, to, options = {}) {
     return this.add({ id: crypto.randomUUID(), type: "arrow", ...options, from, to });
@@ -215,7 +287,7 @@ class Board {
 }
 
 export const XPaint = Object.freeze({
-  types: codec.types,
+  types: codec.types, operations: Object.freeze(operations),
   create: (scene = { objects: [] }) => new Board(scene),
   fromJSON: scene => new Board(typeof scene === "string" ? JSON.parse(scene) : scene),
   fromScene: fromSavedScene,

@@ -1,0 +1,16 @@
+{
+  "operations": [
+    { "op": "add", "object": { "id": "cache", "type": "rect", "x": 320, "y": 320, "label": "Redis" } },
+    { "op": "update", "id": "db", "label": "SQL v2", "color": "#65e6b5" },
+    { "op": "move", "id": "api", "dx": 10, "dy": 20 },
+    { "op": "resize", "id": "db", "width": 180, "height": 120 },
+    { "op": "rotate", "id": "cache", "angle": 0.1 },
+    { "op": "duplicate", "id": "cache", "newId": "backup", "dx": 300, "dy": 0 },
+    { "op": "connect", "id": "read", "from": "api", "to": "cache", "lineStyle": "dashed" },
+    { "op": "group", "ids": ["db", "cache"], "groupId": "storage" },
+    { "op": "ungroup", "ids": ["db", "cache"] },
+    { "op": "reorder", "id": "cache", "index": 0 },
+    { "op": "disconnect", "id": "query" },
+    { "op": "remove", "id": "backup" }
+  ]
+}

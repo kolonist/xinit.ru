@@ -2,6 +2,8 @@
 
 const paintTranslations = {
   ...siteTranslations,
+  agentAccess: ["Разрешить агенту читать и изменять этот холст до переключения доски или перезагрузки?",
+    "Allow the agent to read and edit this board until you switch boards or reload?"],
   home: ["На главную", "Home"],
   tools: ["Инструменты", "Drawing tools"],
   actions: ["Действия", "Actions"],
@@ -81,7 +83,7 @@ const paintTranslations = {
   boardOpenError: ["Не удалось открыть доску. Возможно, она удалена.", "Could not open the board. It may have been deleted."],
   untitledBoard: ["Без названия", "Untitled"],
   unknownBoardDate: ["Дата изменения неизвестна", "Last modified date unknown"],
-  openFile: ["Открыть изображение или проект", "Open an image or project"],
+  openFile: ["Открыть изображение, .xpaint или JSON", "Open an image, .xpaint or JSON"],
   download: ["Скачать", "Download"],
   exportVisible: ["Видимое", "Visible"],
   exportAll: ["Всё", "All"],
@@ -106,7 +108,7 @@ const paintTranslations = {
   copyLinkManually: ["Ссылка выделена. Нажмите {modifier} + C, чтобы скопировать её.", "The link is selected. Press {modifier} + C to copy it."],
   projectOpened: ["Копия открыта. Этот адрес можно добавить в закладки.", "Copy opened. You can bookmark this address."],
   projectOpenedTemporary: ["Копия открыта. Автосохранение недоступно, скачайте файл .xpaint.", "Copy opened. Autosave is unavailable. Download a .xpaint file to keep your changes."],
-  projectOpenError: ["Не удалось открыть проект .xpaint", "Could not open the .xpaint project"],
+  projectOpenError: ["Не удалось открыть проект .xpaint или JSON", "Could not open the .xpaint or JSON project"],
   linkOpenError: ["Ссылка на холст повреждена или не поддерживается", "The canvas link is invalid or unsupported"],
   projectSaved: ["Файл .xpaint готов к скачиванию", "The .xpaint file is ready to download"],
   projectSaveError: ["Не удалось сохранить проект .xpaint", "Could not save the .xpaint project"],

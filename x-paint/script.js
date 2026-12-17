@@ -99,6 +99,7 @@ let paletteTarget = null;
 let openSettings = null;
 let database;
 let drawingId = null;
+let boardSession = 0;
 let saveRevision = 0;
 let pendingSceneSave;
 let projectDirty = false;
@@ -2440,6 +2441,7 @@ function persistScene(updateDetails = true) {
 }
 
 function applyPaintScene(saved, restored) {
+  boardSession++;
   polylineDraft = null;
   selectionFromDrawing = false;
   sceneGeneration++;
@@ -2698,6 +2700,7 @@ async function openProjectCopy(project, fromFile = false) {
   try {
     const saved = await project;
     const restored = await restorePaintObjects(saved, context);
+    if (saved.fitOnOpen && restored.length) saved.view = fittedPaintView(restored);
     if (fromFile && projectDirty &&
       !window.confirm(label("discardProject"))) return false;
     if (viewSaveTimer !== undefined) persistScene(false);
@@ -3216,7 +3219,7 @@ document.addEventListener("paste", event => {
 });
 
 function isProjectFile(file) {
-  return /\.xpaint$/i.test(file.name);
+  return /\.(xpaint|json)$/i.test(file.name);
 }
 
 async function openPaintFile(file, point) {
@@ -3225,7 +3228,8 @@ async function openPaintFile(file, point) {
     return;
   }
   app.inert = true;
-  const opened = await openProjectCopy(unpackPaintProject(file), true);
+  const project = /\.json$/i.test(file.name) ? readPaintJSON(file) : unpackPaintProject(file);
+  const opened = await openProjectCopy(project, true);
   app.inert = false;
   if (opened) canvas.focus({ preventScroll: true });
 }
@@ -3279,4 +3283,4 @@ document.fonts.addEventListener("loadingdone", () => {
   objects.filter(object => object.type === "text").forEach(object => measureTextObject(context, object));
   requestSceneDraw();
 });
-restoreScene();
+const paintReady = restoreScene();

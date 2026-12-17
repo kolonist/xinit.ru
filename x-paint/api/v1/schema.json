@@ -3,6 +3,7 @@
   "title": "x-paint v1",
   "type": "object",
   "properties": {
+    "fitOnOpen": { "type": "boolean" },
     "version": {
       "const": 1
     },
