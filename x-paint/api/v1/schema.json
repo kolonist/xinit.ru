@@ -3,7 +3,9 @@
   "title": "x-paint v1",
   "type": "object",
   "properties": {
-    "fitOnOpen": { "type": "boolean" },
+    "fitOnOpen": {
+      "type": "boolean"
+    },
     "version": {
       "const": 1
     },
@@ -35,11 +37,142 @@
       "items": {
         "$ref": "#/$defs/object"
       }
+    },
+    "layout": {
+      "oneOf": [
+        {
+          "enum": [
+            "manual",
+            "horizontal",
+            "vertical",
+            "grid",
+            "tree",
+            "layered"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": [
+                "manual",
+                "horizontal",
+                "vertical",
+                "grid",
+                "tree",
+                "layered"
+              ]
+            },
+            "direction": {
+              "enum": [
+                "LR",
+                "TB"
+              ]
+            },
+            "routing": {
+              "enum": [
+                "auto",
+                "straight",
+                "orthogonal"
+              ]
+            },
+            "gap": {
+              "type": "number",
+              "minimum": 16,
+              "maximum": 2000
+            },
+            "columns": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "autoSize": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "nodes": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "type": {
+            "enum": [
+              "brush",
+              "marker",
+              "rect",
+              "circle",
+              "line",
+              "arrow",
+              "text",
+              "image",
+              "blockArrow",
+              "triangle",
+              "trapezoid",
+              "hexagon",
+              "diamond",
+              "parallelogram",
+              "callout",
+              "cylinder",
+              "roundedRect",
+              "cloud",
+              "polyline",
+              "person",
+              "serverRack",
+              "laptop",
+              "router",
+              "textFile",
+              "tensor",
+              "queue",
+              "chip"
+            ]
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          {
+            "type": "object",
+            "required": [
+              "from",
+              "to"
+            ],
+            "properties": {
+              "from": {
+                "$ref": "#/$defs/id"
+              },
+              "to": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          }
+        ]
+      }
     }
   },
-  "required": [
-    "objects"
-  ],
   "additionalProperties": false,
   "$defs": {
     "number": {
@@ -153,7 +286,8 @@
           "maximum": 100
         },
         "groupId": {
-          "$ref": "#/$defs/id"
+          "type": "string",
+          "maxLength": 256
         },
         "lineStyle": {
           "enum": [
@@ -395,5 +529,36 @@
         }
       ]
     }
-  }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "objects"
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "nodes"
+            ]
+          },
+          {
+            "required": [
+              "edges"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "required": [
+        "nodes"
+      ],
+      "not": {
+        "required": [
+          "objects"
+        ]
+      }
+    }
+  ]
 }

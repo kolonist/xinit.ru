@@ -23,3 +23,6 @@ textarea { display: block; resize: vertical; min-height: 12rem; }
 @media (max-width: 52rem) {
   .columns { grid-template-columns: 1fr; gap: 0; }
 }
+.templates { display: flex; align-items: center; gap: 1rem; color: var(--muted); }
+#template { padding: 0.4rem; background: var(--panel); border: 1px solid var(--border); color: var(--accent); font: inherit; }
+#warnings { color: var(--signal); overflow-wrap: anywhere; }

@@ -1,0 +1,14 @@
+{
+  "layout": { "mode": "tree", "gap": 64 },
+  "nodes": [
+    { "id": "start", "label": "Request" },
+    { "id": "auth", "type": "diamond", "label": "Token?", "height": 144, "color": "#ffbe79" },
+    { "id": "allow", "label": "200 OK", "color": "#65e6b5" },
+    { "id": "deny", "label": "401", "color": "#ff83b7" }
+  ],
+  "edges": [
+    ["start", "auth"],
+    { "id": "yes", "from": "auth", "to": "allow", "color": "#65e6b5" },
+    { "id": "no", "from": "auth", "to": "deny", "color": "#ff83b7", "lineStyle": "dashed" }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "layout": { "mode": "layered", "direction": "LR", "gap": 80 },
+  "nodes": [
+    { "id": "client", "label": "Client", "color": "#9ceaff" },
+    { "id": "lb", "label": "Nginx", "type": "hexagon", "color": "#ffbe79" },
+    { "id": "web1", "label": "Web 1", "fill": "#123752" },
+    { "id": "web2", "label": "Web 2", "fill": "#123752" },
+    { "id": "db", "type": "cylinder", "label": "PostgreSQL", "color": "#65e6b5" }
+  ],
+  "edges": [
+    ["client", "lb"], ["lb", "web1"], ["lb", "web2"],
+    ["web1", "db"], ["web2", "db"]
+  ]
+}

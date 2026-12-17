@@ -11,6 +11,22 @@ const translations = {
   commands: ["Команды", "Commands"],
   live: ["В редакторе откройте JSON через меню файлов или перетащите его на холст. В консоли редактора можно изменить текущую схему по ID. Весь пакет отменяется одним действием.",
     "Open JSON from the editor’s file menu or drop it on the canvas. In the editor console, edit objects by ID. Undo reverts the entire batch."],
+  template: ["Шаблон", "Template"],
+  basic: ["Два блока", "Two blocks"],
+  network: ["Сеть", "Network"],
+  flowchart: ["Блок-схема", "Flowchart"],
+  pipeline: ["Конвейер", "Pipeline"],
+  arrange: ["Автоматическая раскладка", "Automatic layout"],
+  layout: ["Задайте узлы и связи без координат. Шаблон сети размещает блоки по слоям. Для изменения существующей схемы вызовите layout в редакторе и проверьте предупреждения.",
+    "Provide nodes and edges without coordinates. The network template arranges nodes in layers. To rearrange an existing diagram, call layout in the editor and check the warnings."],
+  replace: ["Заменить введённый JSON шаблоном?", "Replace your JSON with the template?"],
+  unavailable: ["Не удалось загрузить шаблон.", "Could not load template."],
+  EMPTY_SHAPE: ["Пустая фигура", "Empty shape"],
+  TEXT_OVERFLOW: ["Подпись придётся уменьшить", "Label may need scaling"],
+  OBJECT_OVERLAP: ["Объекты перекрываются", "Overlapping objects"],
+  EDGE_CROSSES_NODE: ["Линия пересекает блок", "Line crosses a node"],
+  EDGE_CROSSING: ["Линии пересекаются", "Lines cross"],
+  CHECK_LIMIT: ["Проверена только часть схемы", "Only part of the diagram was checked"],
   guide: ["Передайте агенту ссылку на инструкцию. Она описывает создание, изменение и экспорт схем.",
     "Give your agent the guide URL for instructions on creating, editing and exporting diagrams."],
   types: ["Фигуры", "Shapes"],
@@ -27,11 +43,20 @@ const input = document.querySelector("#scene");
 const openLink = document.querySelector("#open");
 const file = document.querySelector("#file");
 const status = document.querySelector('[role="status"]');
+const template = document.querySelector("#template");
+const list = document.querySelector("#warnings");
+let warnings = [];
 let revision = 0;
 let message;
 function report(key) {
   message = key;
-  status.textContent = key ? translations[key][document.documentElement.lang === "ru" ? 0 : 1] : "";
+  const language = document.documentElement.lang === "ru" ? 0 : 1;
+  status.textContent = key ? translations[key][language] : "";
+  list.replaceChildren(...warnings.map(({ code, ...details }) => {
+    const row = document.createElement("li");
+    row.textContent = [translations[code][language], ...Object.values(details).flat()].join(" · ");
+    return row;
+  }));
 }
 initSiteLanguage(document.querySelector("select"), language => {
   localizePage(translations, language);
@@ -39,6 +64,7 @@ initSiteLanguage(document.querySelector("select"), language => {
 });
 function reset() {
   revision++;
+  warnings = [];
   if (!file.hidden) URL.revokeObjectURL(file.href);
   file.hidden = openLink.hidden = true;
   report();
@@ -55,6 +81,7 @@ document.querySelector("#generate").addEventListener("click", async () => {
       openLink.href = url;
       openLink.hidden = false;
     }
+    warnings = board.validate().warnings;
     file.href = URL.createObjectURL(board.exportProject());
     file.hidden = false;
     report(url ? "ready" : "large");
@@ -62,5 +89,25 @@ document.querySelector("#generate").addEventListener("click", async () => {
     if (revision === current) report("invalid");
   }
 });
-const example = await fetch("./examples/architecture.json").then(response => response.text());
-if (!revision) input.value = example;
+let currentExample = "";
+let lastTemplate = template.value;
+async function loadExample() {
+  if (input.value !== currentExample && !confirm(translations.replace[document.documentElement.lang === "ru" ? 0 : 1])) {
+    template.value = lastTemplate;
+    return;
+  }
+  reset();
+  const current = revision;
+  try {
+    const response = await fetch("./examples/" + template.value + ".json");
+    if (!response.ok) throw new Error();
+    const example = await response.text();
+    if (revision !== current) return;
+    input.value = currentExample = example;
+    lastTemplate = template.value;
+  } catch {
+    if (revision === current) report("unavailable");
+  }
+}
+template.addEventListener("change", loadExample);
+loadExample();

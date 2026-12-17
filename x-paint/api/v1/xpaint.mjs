@@ -1,4 +1,5 @@
-import "./project.js";
+// The editor already loaded the same codec as a classic script.
+if (!globalThis.paintProjectCodec) await import("./project.js");
 
 const codec = globalThis.paintProjectCodec;
 const { isFillableShape } = codec;
@@ -68,6 +69,7 @@ function normalize(scene) {
       valid(pointCount <= 250000 && points.every(p => number(p.x) && number(p.y)), "points");
       valid(type === "polyline" || (!points[0].x && !points[0].y), "first point");
     } else valid(points == null, "points");
+    if (type !== "image") valid(data == null && source == null, "image fields");
     if (type === "image") {
       valid(typeof data === "string" && /^data:image\/(png|jpeg|webp|gif|avif);base64,[A-Za-z0-9+/]+=*$/.test(data), "data");
       bytes += data.length;
@@ -130,9 +132,7 @@ function toSavedScene(scene) {
     if (label) {
       object.groupId ??= "label:" + id;
       // The editor refines the fallback metrics with its own font and Path2D.
-      const lines = label.split("\n");
-      const w = Math.max(...lines.map(line => line.length)) * 14.4;
-      const h = lines.length * 34;
+      const { width: w, height: h } = textSize(label);
       const scale = Math.min(1, Math.abs(width) * 0.8 / (w || 1), Math.abs(height) * 0.8 / h) || 1;
       objects.push({ type: "text", text: label, color: labelColor ?? "#ffffff",
         x: item.x + (width - w * scale) / 2, y: item.y + (height - h * scale) / 2,
@@ -178,8 +178,279 @@ async function fromSavedScene(saved) {
   return new Board({ objects, view: saved.view, fitOnOpen: saved.fitOnOpen });
 }
 
+const layouts = ["manual", "horizontal", "vertical", "grid", "tree", "layered"];
+
+function graphScene(scene) {
+  const { nodes, edges = [], layout = "layered", ...settings } = scene;
+  check(!settings.objects && Array.isArray(nodes) && Array.isArray(edges), "Expected nodes and edges");
+  check(nodes.length + edges.length <= 5000, "Too many objects");
+  const objects = nodes.map(node => ({ type: "roundedRect", ...node }));
+  edges.forEach((value, index) => {
+    check(!Array.isArray(value) || value.length === 2, "Expected [from, to]");
+    const edge = Array.isArray(value) ? { from: value[0], to: value[1] } : value;
+    check(edge.from && edge.to, "Invalid edge " + index);
+    objects.push({ id: "edge-" + (index + 1), type: "arrow", ...edge });
+  });
+  return { ...settings, objects, layout };
+}
+
+function textSize(text) {
+  const lines = text.split("\n");
+  // JetBrains Mono NL at 24px. Use conservative estimates without a DOM.
+  let columns = 0;
+  for (const line of lines) columns = Math.max(columns, Array.from(line).length);
+  return { width: Math.ceil(columns * 14.5), height: lines.length * 34 };
+}
+
+function worldPointOf(item, x, y) {
+  const horizontal = x * item.scaleX + y * (item.shear ?? 0);
+  const vertical = y * item.scaleY;
+  const cos = Math.cos(item.angle ?? 0);
+  const sin = Math.sin(item.angle ?? 0);
+  return { x: item.x + horizontal * cos - vertical * sin, y: item.y + vertical * cos + horizontal * sin };
+}
+
+function nodeBox(item) {
+  const { width, height } = item.type === "text" ? textSize(item.text) : item.source ?? item;
+  const points = [worldPointOf(item, 0, 0), worldPointOf(item, width, 0),
+    worldPointOf(item, 0, height), worldPointOf(item, width, height)];
+  const xs = points.map(p => p.x);
+  const ys = points.map(p => p.y);
+  const left = Math.min(...xs);
+  const right = Math.max(...xs);
+  const top = Math.min(...ys);
+  const bottom = Math.max(...ys);
+  return { id: item.id, left, top, right, bottom, width: right - left, height: bottom - top,
+    center: { x: (left + right) / 2, y: (top + bottom) / 2 } };
+}
+
+function isNode(item) {
+  return isFillableShape(item.type) || item.type === "image" || item.type === "text";
+}
+
+// Rank by dependencies. When a cycle blocks progress, start with the first
+// remaining node so the same input always produces the same layout.
+function rankedLayers(nodes, edges, tree) {
+  const graph = new Map(nodes.map(node => [node.id, { node, incoming: 0, children: [], rank: 0 }]));
+  for (const edge of edges) {
+    const from = graph.get(edge.from);
+    const to = graph.get(edge.to);
+    from.children.push(to);
+    to.incoming++;
+  }
+  const remaining = new Set(graph.values());
+  const queue = [...remaining].filter(entry => !entry.incoming);
+  const layers = [];
+  let index = 0;
+  while (remaining.size) {
+    const current = index < queue.length ? queue[index++] : remaining.values().next().value;
+    if (!remaining.delete(current)) continue;
+    (layers[current.rank] ??= []).push(current.node);
+    for (const child of current.children) {
+      if (!remaining.has(child)) continue;
+      if (tree && child.rank) continue;
+      child.rank = Math.max(child.rank, current.rank + 1);
+      if (tree || --child.incoming === 0) queue.push(child);
+    }
+  }
+  return layers;
+}
+
+function placeNodes(nodes, edges, { mode, direction, gap, columns, autoSize }) {
+  const vertical = direction === "TB";
+  const boxes = new Map();
+  for (const node of nodes) {
+    if (autoSize && node.label) {
+      const size = textSize(node.label);
+      const inset = node.type === "diamond" ? 2 : 1.3;
+      node.width = Math.sign(node.width || 1) * Math.max(Math.abs(node.width), Math.ceil(size.width * inset) + 32);
+      node.height = Math.sign(node.height || 1) * Math.max(Math.abs(node.height), size.height * inset + 36);
+    }
+    boxes.set(node, nodeBox(node));
+  }
+  const layers = [];
+  if (mode === "grid") {
+    for (let i = 0; i < nodes.length; i += columns) layers.push(nodes.slice(i, i + columns));
+  } else if (mode === "horizontal" || mode === "vertical") {
+    layers.push(...nodes.map(node => [node]));
+  } else {
+    layers.push(...rankedLayers(nodes, edges, mode === "tree"));
+  }
+  const across = vertical ? "width" : "height";
+  const along = vertical ? "height" : "width";
+  const cell = Math.max(...nodes.map(node => boxes.get(node)[across]));
+  const breadth = layer => layer.reduce((sum, node) =>
+    sum + (mode === "grid" ? cell : boxes.get(node)[across]) + gap, -gap);
+  const maxBreadth = Math.max(...layers.map(breadth));
+  let offset = 48;
+  for (const layer of layers) {
+    const depth = Math.max(...layer.map(node => boxes.get(node)[along]));
+    let cross = mode === "grid" ? 48 : 48 + (maxBreadth - breadth(layer)) / 2;
+    for (const node of layer) {
+      const box = boxes.get(node);
+      const span = mode === "grid" ? cell : box[across];
+      node.x += Math.round((vertical ? cross + span / 2 : offset + depth / 2) - box.center.x);
+      node.y += Math.round((vertical ? offset + depth / 2 : cross + span / 2) - box.center.y);
+      cross += span + gap;
+    }
+    offset += depth + gap;
+  }
+}
+
+// Clip a segment to the two coordinate intervals of an obstacle.
+function hitsBox(a, b, box, padding = 0) {
+  let start = 0;
+  let end = 1;
+  for (const axis of ["x", "y"]) {
+    const min = (axis === "x" ? box.left : box.top) - padding;
+    const max = (axis === "x" ? box.right : box.bottom) + padding;
+    const delta = b[axis] - a[axis];
+    if (!delta) {
+      if (a[axis] < min || a[axis] > max) return false;
+      continue;
+    }
+    const p = (min - a[axis]) / delta;
+    const q = (max - a[axis]) / delta;
+    start = Math.max(start, Math.min(p, q));
+    end = Math.min(end, Math.max(p, q));
+    if (start > end) return false;
+  }
+  return true;
+}
+
+function routePoints(from, to, boxes, routing, vertical, margin) {
+  const a = from.center;
+  const b = to.center;
+  if (from === to) {
+    const x = from.right + margin;
+    const y = from.top - margin;
+    return [a, { x, y: a.y }, { x, y }, { x: a.x, y }, a];
+  }
+  const obstacles = boxes.filter(box => box !== from && box !== to);
+  const clear = path => path.slice(1).every((point, i) =>
+    !obstacles.some(box => hitsBox(path[i], point, box, 6)));
+  if (routing === "straight" || ((routing === "auto" || a.x === b.x || a.y === b.y) && clear([a, b]))) {
+    return [a, b];
+  }
+  const viaX = x => [a, { x, y: a.y }, { x, y: b.y }, b];
+  const viaY = y => [a, { x: a.x, y }, { x: b.x, y }, b];
+  const candidates = [];
+  if (a.x !== b.x && a.y !== b.y) {
+    const horizontal = viaX((a.x + b.x) / 2);
+    const down = viaY((a.y + b.y) / 2);
+    candidates.push(...(vertical ? [down, horizontal] : [horizontal, down]));
+  }
+  if (a.x !== b.x) candidates.push(viaY(Math.min(from.top, to.top) - margin),
+    viaY(Math.max(from.bottom, to.bottom) + margin));
+  if (a.y !== b.y) candidates.push(viaX(Math.min(from.left, to.left) - margin),
+    viaX(Math.max(from.right, to.right) + margin));
+  return candidates.find(path => clear(path) && !hitsBox(path[1], path[2], from, 4) &&
+    !hitsBox(path[1], path[2], to, 4)) ?? [a, b];
+}
+
+function arrange(scene, options) {
+  const settings = typeof options === "string" ? { mode: options } : options;
+  check(settings && typeof settings === "object" && !Array.isArray(settings), "Expected layout options");
+  for (const key of Object.keys(settings)) {
+    check(["mode", "direction", "gap", "columns", "autoSize", "routing"].includes(key), "Invalid layout option: " + key);
+  }
+  const { mode = "layered", gap = 80, routing = "auto", autoSize = true } = settings;
+  const nodes = scene.objects.filter(isNode);
+  const edges = scene.objects.filter(item => item.from && item.to);
+  const columns = settings.columns ?? Math.max(1, Math.ceil(Math.sqrt(nodes.length)));
+  const direction = settings.direction ?? (["tree", "vertical", "grid"].includes(mode) ? "TB" : "LR");
+  check(typeof autoSize === "boolean", "Invalid autoSize");
+  check(layouts.includes(mode) && ["LR", "TB"].includes(direction), "Invalid layout or direction");
+  check(number(gap, 16, 2000) && Number.isInteger(columns) && columns > 0, "Invalid gap or columns");
+  check(["straight", "auto", "orthogonal"].includes(routing), "Invalid routing");
+  if (mode === "manual" || !nodes.length) return scene;
+  check(nodes.length * edges.length <= 1000000, "Layout too large");
+  placeNodes(nodes, edges, { mode, direction, gap, columns, autoSize });
+  const boxes = nodes.map(nodeBox);
+  const byId = new Map(boxes.map(box => [box.id, box]));
+  for (const edge of edges) {
+    const points = routePoints(byId.get(edge.from), byId.get(edge.to), boxes, routing,
+      direction === "TB", Math.max(12, Math.min(40, gap / 2)));
+    const start = points[0];
+    const end = points.at(-1);
+    const lineEnds = edge.type === "arrow" ? 2 : edge.lineEnds ?? 0;
+    for (const key of ["startConnectionAnchor", "endConnectionAnchor", "startConnectionDirection",
+      "endConnectionDirection", "connectionOffset", "points", "angle", "shear"]) delete edge[key];
+    Object.assign(edge, start, { scaleX: 1, scaleY: 1, lineEnds, width: end.x - start.x, height: end.y - start.y });
+    edge.type = lineEnds === 2 ? "arrow" : "line";
+    if (points.length > 2) {
+      edge.type = "polyline";
+      edge.points = points.map(p => ({ x: p.x - start.x, y: p.y - start.y }));
+    }
+  }
+  scene.fitOnOpen = true;
+  return normalize(scene);
+}
+
+function inspect(scene) {
+  const warnings = [];
+  const nodes = scene.objects.filter(isNode);
+  const boxes = nodes.map(nodeBox);
+  const byId = new Map(boxes.map(box => [box.id, box]));
+  let comparisons = 0;
+  function limited() {
+    return warnings.length >= 200 || ++comparisons > 2000000;
+  }
+  function report() {
+    if (warnings.length >= 200 || comparisons > 2000000) warnings.push({ code: "CHECK_LIMIT" });
+    return { valid: true, warnings };
+  }
+  for (const [i, box] of boxes.entries()) {
+    if (!box.width || !box.height) warnings.push({ code: "EMPTY_SHAPE", objectId: box.id });
+    if (nodes[i].label) {
+      const size = textSize(nodes[i].label);
+      if (size.width > box.width * 0.82 || size.height > box.height * 0.82) {
+        warnings.push({ code: "TEXT_OVERFLOW", objectId: box.id });
+      }
+    }
+    for (let j = 0; j < i; j++) {
+      if (limited()) return report();
+      const other = boxes[j];
+      if (box.left < other.right && other.left < box.right && box.top < other.bottom && other.top < box.bottom) {
+        warnings.push({ code: "OBJECT_OVERLAP", objects: [other.id, box.id] });
+      }
+    }
+  }
+  const side = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  const segments = [];
+  for (const edge of scene.objects.filter(item => lineTypes.includes(item.type))) {
+    const vertices = edge.points?.map(p => worldPointOf(edge, p.x, p.y)) ??
+      [worldPointOf(edge, 0, 0), worldPointOf(edge, edge.width, edge.height)];
+    if (edge.from) vertices[0] = byId.get(edge.from).center;
+    if (edge.to) vertices[vertices.length - 1] = byId.get(edge.to).center;
+    const touched = new Set();
+    for (let k = 1; k < vertices.length; k++) {
+      const a = vertices[k - 1];
+      const b = vertices[k];
+      for (const box of boxes) {
+        if (limited()) return report();
+        if (box.id === edge.from || box.id === edge.to || touched.has(box.id)) continue;
+        if (hitsBox(a, b, box)) {
+          touched.add(box.id);
+          warnings.push({ code: "EDGE_CROSSES_NODE", edge: edge.id, node: box.id });
+        }
+      }
+      for (const segment of segments) {
+        if (limited()) return report();
+        if (segment.id === edge.id) continue;
+        const { start, end } = segment;
+        if (side(a, b, start) * side(a, b, end) < 0 && side(start, end, a) * side(start, end, b) < 0) {
+          warnings.push({ code: "EDGE_CROSSING", edges: [segment.id, edge.id] });
+        }
+      }
+      segments.push({ id: edge.id, start: a, end: b });
+    }
+  }
+  return report();
+}
+
 const operations = ["add", "update", "remove", "move", "resize", "rotate", "duplicate",
-  "connect", "disconnect", "group", "ungroup", "reorder"];
+  "connect", "disconnect", "group", "ungroup", "reorder", "layout"];
 
 function applyOperation(scene, command) {
   const { op, id, ids, ...args } = command;
@@ -190,6 +461,10 @@ function applyOperation(scene, command) {
     check(item, "Unknown id: " + name);
     return item;
   };
+  if (op === "layout") {
+    Object.assign(scene, arrange(normalize(scene), args));
+    return;
+  }
   if (op === "add") {
     items.push({ x: 0, y: 0, ...args.object });
     return;
@@ -248,17 +523,17 @@ function applyOperation(scene, command) {
 
 class Board {
   #scene;
-  constructor(scene) { this.#scene = normalize(scene); }
+  constructor(scene) {
+    const { layout, ...input } = scene?.nodes != null ? graphScene(scene) : scene;
+    this.#scene = normalize(input);
+    if (layout !== undefined) this.layout(layout);
+  }
   toJSON() { return structuredClone(this.#scene); }
   toScene() { return toSavedScene(this.toJSON()); }
-  validate() {
-    const warnings = [];
-    for (const item of this.#scene.objects) {
-      if (isFillableShape(item.type) && (!item.width || !item.height)) {
-        warnings.push({ code: "EMPTY_SHAPE", objectId: item.id });
-      }
-    }
-    return { valid: true, warnings };
+  validate() { return inspect(this.#scene); }
+  layout(options = "layered") {
+    this.#scene = arrange(this.toJSON(), options);
+    return this;
   }
   apply(batch) {
     const commands = Array.isArray(batch) ? batch : batch?.operations;
@@ -287,7 +562,7 @@ class Board {
 }
 
 export const XPaint = Object.freeze({
-  types: codec.types, operations: Object.freeze(operations),
+  types: codec.types, layouts: Object.freeze(layouts), operations: Object.freeze(operations),
   create: (scene = { objects: [] }) => new Board(scene),
   fromJSON: scene => new Board(typeof scene === "string" ? JSON.parse(scene) : scene),
   fromScene: fromSavedScene,

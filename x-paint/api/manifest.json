@@ -2,11 +2,30 @@
   "version": 1,
   "guide": "llms.txt",
   "module": "v1/xpaint.mjs",
-  "dependencies": ["v1/project.js"],
+  "dependencies": [
+    "v1/project.js"
+  ],
   "schema": "v1/schema.json",
   "types": "v1/shapes.json",
-  "examples": ["examples/architecture.json"],
+  "examples": [
+    "examples/architecture.json",
+    "examples/network.json",
+    "examples/flowchart.json",
+    "examples/pipeline.json"
+  ],
   "editor": "../",
   "commands": "v1/commands.json",
-  "formats": ["json", "xpaint", "#paint="]
+  "formats": [
+    "json",
+    "xpaint",
+    "#paint="
+  ],
+  "layouts": [
+    "manual",
+    "horizontal",
+    "vertical",
+    "grid",
+    "tree",
+    "layered"
+  ]
 }

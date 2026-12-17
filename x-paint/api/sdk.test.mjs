@@ -62,3 +62,50 @@ test("apply a documented batch atomically", async () => {
   assert.throws(() => board.apply([{ op: "remove", id: "db" }, { op: "update", id: "missing" }]));
   assert.deepEqual(board.toJSON(), edited);
 });
+
+test("every template reopens without collisions or lost connections", async () => {
+  for (const path of (await json("manifest.json")).examples) {
+    const board = XPaint.fromJSON(await json(path));
+    const copy = await XPaint.fromURL(await board.share());
+    assert.deepEqual(copy.validate().warnings, []);
+    const connections = scene => scene.toJSON().objects.filter(o => o.from).map(o => [o.id, o.from, o.to]);
+    assert.deepEqual(connections(copy), connections(board));
+  }
+});
+
+test("reroute a skipped node and keep the new route editable", async () => {
+  const board = XPaint.create({
+    nodes: ["a", "b", "c"].map(id => ({ id, label: id })),
+    edges: [["a", "c"]], layout: { mode: "horizontal", routing: "straight" },
+  });
+  assert.equal(board.validate().warnings[0].code, "EDGE_CROSSES_NODE");
+  board.layout("horizontal");
+  assert.equal(board.toJSON().objects.at(-1).type, "polyline");
+  const copy = await XPaint.fromProject(board.exportProject());
+  copy.update("c", { label: "Длинная подпись базы данных" });
+  assert.equal(copy.validate().warnings[0].code, "TEXT_OVERFLOW");
+  copy.apply([{ op: "layout", mode: "vertical" }]);
+  assert.deepEqual(copy.validate().warnings, []);
+});
+
+test("report crossings, overlapping boxes and invalid layouts", () => {
+  const board = XPaint.create({ objects: [
+    { id: "one", type: "line", width: 100, height: 100 },
+    { id: "two", type: "line", x: 100, width: -100, height: 100 },
+    { id: "a", type: "circle", y: 200 }, { id: "b", type: "rect", y: 210 },
+  ] });
+  assert.deepEqual(board.validate().warnings.map(w => w.code), ["OBJECT_OVERLAP", "EDGE_CROSSING"]);
+  assert.throws(() => board.layout({ mode: "grid", columns: 0 }));
+});
+
+test("all layout modes terminate with cycles and disconnected nodes", () => {
+  const board = XPaint.create({
+    nodes: ["a", "b", "c", "d"].map(id => ({ id })),
+    edges: [["a", "b"], ["b", "a"], ["c", "c"]],
+  });
+  for (const mode of XPaint.layouts) {
+    board.layout(mode);
+    assert.ok(!board.validate().warnings.some(w => w.code === "OBJECT_OVERLAP"));
+    assert.equal(board.toJSON().objects.length, 7);
+  }
+});

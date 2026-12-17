@@ -26,6 +26,15 @@
     <div class="columns">
       <section>
         <h2><label for="scene" data-i18n="scene">Описание схемы</label></h2>
+        <div class="templates">
+          <label for="template" data-i18n="template">Шаблон</label>
+          <select id="template">
+            <option value="architecture" data-i18n="basic">Два блока</option>
+            <option value="network" data-i18n="network">Сеть</option>
+            <option value="flowchart" data-i18n="flowchart">Блок-схема</option>
+            <option value="pipeline" data-i18n="pipeline">Конвейер</option>
+          </select>
+        </div>
         <textarea id="scene" spellcheck="false" rows="16"></textarea>
         <div class="actions">
           <button type="button" class="action-button" id="generate" data-i18n="generate">Создать ссылку</button>
@@ -33,6 +42,7 @@
           <a hidden id="file" download="scene.xpaint">↓ .xpaint</a>
         </div>
         <p role="status"></p>
+        <ul id="warnings"></ul>
       </section>
       <section>
         <h2 data-i18n="agent">Для агентов</h2>
@@ -61,6 +71,10 @@ console.log(await copy.share());</code></pre>
       </section>
     </div>
     <section>
+      <h2 data-i18n="arrange">Автоматическая раскладка</h2>
+      <p data-i18n="layout">Задайте узлы и связи без координат. Шаблон сети размещает блоки по слоям. Для изменения существующей схемы вызовите layout в редакторе и проверьте предупреждения.</p>
+      <pre><code>await window.xpaint.layout({ mode: "layered", direction: "LR", gap: 80 });
+console.log(await window.xpaint.validate());</code></pre>
       <h2>window.xpaint · WebMCP</h2>
       <p data-i18n="live">В редакторе откройте JSON через меню файлов или перетащите его на холст. В консоли редактора можно изменить текущую схему по ID. Весь пакет отменяется одним действием.</p>
       <pre><code>const scene = await window.xpaint.getScene();

@@ -1,0 +1,13 @@
+{
+  "layout": { "mode": "horizontal", "gap": 72 },
+  "nodes": [
+    { "id": "source", "label": "Source" },
+    { "id": "queue", "label": "Queue", "type": "rect", "color": "#ffbe79" },
+    { "id": "worker", "label": "Worker" },
+    { "id": "store", "label": "Storage", "type": "cylinder", "color": "#65e6b5" }
+  ],
+  "edges": [
+    ["source", "queue"], ["queue", "worker"], ["worker", "store"],
+    { "id": "retry", "from": "worker", "to": "source", "color": "#ffbe79", "lineStyle": "dashed" }
+  ]
+}

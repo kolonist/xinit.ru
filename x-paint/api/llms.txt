@@ -58,3 +58,29 @@ Update accepts inline properties or changes:{...}. Angles are absolute radians.
 Remove also removes attached lines. Disconnect detaches both ends. Reorder index starts at 0.
 A batch fails atomically on invalid input. SDK scenes fit on first open unless view is set;
 use fitOnOpen:true to force it. Browser-only WebMCP tools use the xpaint_ prefix.
+
+# Automatic layout
+For diagrams without coordinates pass this to XPaint.create or window.xpaint.create:
+  {nodes:[{id:"a",label:"Client"},{id:"b",type:"cylinder",label:"DB"}],
+   edges:[["a","b"]],layout:{mode:"layered",direction:"LR",gap:80}}
+Nodes default to roundedRect. Edges may instead be {id:"read",from:"a",to:"b",lineStyle:"dashed"}.
+Graph input defaults to layered. Classic objects input keeps coordinates unless layout is set.
+board.layout("grid") or await window.xpaint.layout({mode:"tree",direction:"TB"}).
+Batch: {op:"layout",mode:"horizontal"}. A layout replaces the paths of fully connected lines.
+Modes: manual (unchanged), horizontal, vertical, grid (columns), tree (breadth first),
+layered (dependency ranks). Direction LR or TB. Gap 16–2000. autoSize:false keeps sizes.
+Routing auto keeps clear straight lines and tries detours around obstacles. Use straight
+or orthogonal to prefer that style. Routing is best effort. Inspect the result with validate().
+Warnings: OBJECT_OVERLAP, TEXT_OVERFLOW, EDGE_CROSSES_NODE, EDGE_CROSSING, EMPTY_SHAPE,
+CHECK_LIMIT (partial check). These use bounding boxes and estimated font metrics.
+Check preview() for exact appearance. The nodes and edges become ordinary editable objects.
+Templates: examples/network.json, examples/flowchart.json, examples/pipeline.json.
+
+# WebMCP (when supported by the browser)
+Discover tools through the browser's model context in the editor tab.
+xpaint_get_capabilities, xpaint_create_diagram({scene}), xpaint_get_scene,
+xpaint_edit_diagram({operations}), xpaint_layout({mode}), xpaint_validate,
+xpaint_preview, xpaint_export_png, xpaint_export_project, xpaint_share.
+For graph edges in tool calls use objects with from and to. Reading or modifying
+a pre-existing board via WebMCP asks the user for access for this board session.
+Fallback: window.xpaint in the same editor tab.

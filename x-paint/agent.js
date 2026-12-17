@@ -84,7 +84,7 @@ function installPaintAPI() {
 
   const api = Object.freeze({
     ready: paintReady,
-    capabilities: () => run(XPaint => ({ version: 1, types: XPaint.types, operations: XPaint.operations })),
+    capabilities: () => run(XPaint => ({ version: 1, types: XPaint.types, operations: XPaint.operations, layouts: XPaint.layouts })),
     create: scene => run(async XPaint => {
       const board = XPaint.fromJSON(scene);
       await pendingSceneSave;
@@ -94,6 +94,13 @@ function installPaintAPI() {
     }),
     getScene: () => run(async XPaint => (await readBoard(XPaint)).toJSON()),
     apply: commands => run(XPaint => edit(XPaint, commands)),
+    layout: (options = "layered") => run(async XPaint => {
+      const settings = typeof options === "string" ? { mode: options } : options;
+      const scene = await edit(XPaint, [{ ...settings, op: "layout" }]);
+      scene.view = fit();
+      await pendingSceneSave;
+      return scene;
+    }),
     fit: () => run(fit),
     undo: () => run(async () => {
       if (!undoHistory.length) return false;
@@ -136,10 +143,15 @@ function installPaintAPI() {
   tool("create_diagram", "Create a separate editable board. Use stable ids, type, x, y, label and arrow from/to ids.",
     ({ scene }) => api.create(scene), { scene: { type: "object", properties: {
       objects: { type: "array", items: { type: "object" } },
-    }, required: ["objects"] } });
+      nodes: { type: "array", items: { type: "object" } },
+      edges: { type: "array", items: { type: "object" } },
+      layout: { type: "object" },
+    } } });
   tool("get_scene", "Read the active board as editable JSON.", api.getScene);
   tool("edit_diagram", "Apply one undoable batch, e.g. [{op:'update',id:'db',label:'SQL'}].",
     ({ operations }) => api.apply(operations), { operations: { type: "array", items: { type: "object" } } });
+  tool("layout", "Arrange connected nodes and fit the board. Use layered for dependency graphs.",
+    options => api.layout(options), { mode: { type: "string", enum: ["horizontal", "vertical", "grid", "tree", "layered"] } });
   tool("validate", "Check the diagram for geometry warnings.", api.validate);
   tool("share", "Return an editable copy URL or null if too large.", api.share);
   tool("preview", "Inspect the current drawing as a PNG data URL.", api.preview);
