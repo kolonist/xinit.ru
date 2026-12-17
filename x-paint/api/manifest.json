@@ -1,6 +1,7 @@
 {
   "version": 1,
   "guide": "llms.txt",
+  "skill": "skills/x-paint/SKILL.md",
   "module": "v1/xpaint.mjs",
   "dependencies": [
     "v1/project.js"

@@ -6,9 +6,9 @@
   <title>x-paint API · xinit.ru</title>
   <link rel="icon" href="../../favicon.ico">
   <link rel="stylesheet" href="../../styles.css">
-  <link rel="stylesheet" href="api.css">
+  <link rel="stylesheet" href="api.css?v=20261218">
   <script src="../../site-language.js" defer></script>
-  <script type="module" src="api.js"></script>
+  <script type="module" src="api.js?v=20261218"></script>
 </head>
 <body>
   <header class="site-bar">
@@ -46,6 +46,11 @@
       </section>
       <section>
         <h2 data-i18n="agent">Для агентов</h2>
+        <p data-i18n="skill">Навык x-paint для Codex и Claude Code создаёт, читает и редактирует схемы. Агент показывает PNG и даёт ссылку на схему. Для больших схем он прикладывает файл .xpaint и ссылки на отдельные части.</p>
+        <div class="links">
+          <a download href="skills/x-paint/SKILL.md" data-i18n="downloadSkill">↓ Скачать SKILL.md</a>
+          <a href="#install" data-i18n="install">Установка навыка</a>
+        </div>
         <p data-i18n="guide">Передайте агенту ссылку на инструкцию. Она описывает создание, изменение и экспорт схем.</p>
         <div class="links">
           <a href="llms.txt">llms.txt ↗</a>
@@ -70,6 +75,15 @@ copy.update("api", { label: "API v2" });
 console.log(await copy.share());</code></pre>
       </section>
     </div>
+    <section id="install">
+      <h2 data-i18n="install">Установка навыка</h2>
+      <p data-i18n="setup">Выберите команду для своего агента (macOS или Linux) или сохраните SKILL.md вручную по указанному пути. Для рендера агенту нужен доступ к браузеру. Открыть готовую схему можно без установки программ.</p>
+      <h3>Codex · <code>$x-paint</code></h3>
+      <pre><code>curl -fsSL --create-dirs -o ~/.agents/skills/x-paint/SKILL.md https://xinit.ru/x-paint/api/skills/x-paint/SKILL.md</code></pre>
+      <h3>Claude Code · <code>/x-paint</code></h3>
+      <pre><code>curl -fsSL --create-dirs -o ~/.claude/skills/x-paint/SKILL.md https://xinit.ru/x-paint/api/skills/x-paint/SKILL.md</code></pre>
+      <p data-i18n="trySkill">В новом чате попросите агента нарисовать два сервера, подключённых к PostgreSQL и Redis. Затем попросите переименовать Redis и показать обновлённую схему.</p>
+    </section>
     <section>
       <h2 data-i18n="arrange">Автоматическая раскладка</h2>
       <p data-i18n="layout">Задайте узлы и связи без координат. Шаблон сети размещает блоки по слоям. Для изменения существующей схемы вызовите layout в редакторе и проверьте предупреждения.</p>

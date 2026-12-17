@@ -1,5 +1,10 @@
 # x-paint v1 — editable diagrams, no login, no backend
 
+Optional single-file skill for Codex and Claude Code (includes a browser rendering example):
+https://xinit.ru/x-paint/api/skills/x-paint/SKILL.md
+When asked to install, save as ~/.agents/skills/x-paint/SKILL.md for Codex
+or ~/.claude/skills/x-paint/SKILL.md for Claude Code. See https://xinit.ru/x-paint/api/#install
+
 Open /x-paint/api/ and paste JSON into the playground to create or edit a scene.
 In a browser on this site run the following in an async context:
   const { XPaint } = await import("/x-paint/api/v1/xpaint.mjs");
