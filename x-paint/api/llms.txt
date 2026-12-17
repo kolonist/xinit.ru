@@ -69,8 +69,11 @@ board.layout("grid") or await window.xpaint.layout({mode:"tree",direction:"TB"})
 Batch: {op:"layout",mode:"horizontal"}. A layout replaces the paths of fully connected lines.
 Modes: manual (unchanged), horizontal, vertical, grid (columns), tree (breadth first),
 layered (dependency ranks). Direction LR or TB. Gap 16–2000. autoSize:false keeps sizes.
-Routing auto keeps clear straight lines and tries detours around obstacles. Use straight
-or orthogonal to prefer that style. Routing is best effort. Inspect the result with validate().
+Layered and tree layouts reorder adjacent layers to reduce crossings without changing object order.
+Routing auto reserves short connections first and tries paths around nodes and existing lines.
+Use straight to disable detours or orthogonal to prefer right angles. Routing is best effort,
+especially on dense graphs. Run layout again after moving nodes. Inspect the result with validate().
+EDGE_CROSSING includes overlapping segments and T-junctions, excluding shared endpoints.
 Warnings: OBJECT_OVERLAP, TEXT_OVERFLOW, EDGE_CROSSES_NODE, EDGE_CROSSING, EMPTY_SHAPE,
 CHECK_LIMIT (partial check). These use bounding boxes and estimated font metrics.
 Check preview() for exact appearance. The nodes and edges become ordinary editable objects.

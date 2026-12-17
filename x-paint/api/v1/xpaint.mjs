@@ -256,6 +256,60 @@ function rankedLayers(nodes, edges, tree) {
   return layers;
 }
 
+// Sweep in both directions. Keep a new ordering only when it reduces
+// inversions between adjacent layers, including the opposite side.
+function orderLayers(layers, edges) {
+  if (edges.length > 1000 || layers.every(layer => layer.length === 1)) return;
+  const rank = new Map();
+  const neighbors = new Map();
+  layers.forEach((layer, i) => layer.forEach(({ id }) => {
+    rank.set(id, i);
+    neighbors.set(id, []);
+  }));
+  const links = layers.map(() => []);
+  for (const { from, to } of edges) {
+    const i = rank.get(from);
+    const j = rank.get(to);
+    if (Math.abs(i - j) !== 1) continue;
+    links[Math.min(i, j)].push(i < j ? [from, to] : [to, from]);
+    neighbors.get(from).push(to);
+    neighbors.get(to).push(from);
+  }
+  const position = new Map();
+  function indexLayer(layer) {
+    layer.forEach(({ id }, index) => position.set(id, index));
+  }
+  layers.forEach(indexLayer);
+  function crossings(group = []) {
+    let count = 0;
+    for (const [i, [a, b]] of group.entries()) {
+      for (let j = 0; j < i; j++) {
+        const [c, d] = group[j];
+        if ((position.get(a) - position.get(c)) * (position.get(b) - position.get(d)) < 0) count++;
+      }
+    }
+    return count;
+  }
+  for (const step of [1, -1]) {
+    for (let i = step > 0 ? 1 : layers.length - 2; layers[i]; i += step) {
+      if (layers[i].length < 2) continue;
+      const before = crossings(links[i - 1]) + crossings(links[i]);
+      if (!before) continue;
+      const centers = new Map();
+      for (const { id } of layers[i]) {
+        const adjacent = neighbors.get(id).filter(other => rank.get(other) === i - step);
+        centers.set(id, adjacent.length
+          ? adjacent.reduce((sum, other) => sum + position.get(other), 0) / adjacent.length
+          : position.get(id));
+      }
+      const ordered = [...layers[i]].sort((a, b) => centers.get(a.id) - centers.get(b.id));
+      indexLayer(ordered);
+      if (crossings(links[i - 1]) + crossings(links[i]) < before) layers[i] = ordered;
+      else indexLayer(layers[i]);
+    }
+  }
+}
+
 function placeNodes(nodes, edges, { mode, direction, gap, columns, autoSize }) {
   const vertical = direction === "TB";
   const boxes = new Map();
@@ -275,12 +329,24 @@ function placeNodes(nodes, edges, { mode, direction, gap, columns, autoSize }) {
     layers.push(...nodes.map(node => [node]));
   } else {
     layers.push(...rankedLayers(nodes, edges, mode === "tree"));
+    orderLayers(layers, edges);
   }
   const across = vertical ? "width" : "height";
   const along = vertical ? "height" : "width";
   const cell = Math.max(...nodes.map(node => boxes.get(node)[across]));
-  const breadth = layer => layer.reduce((sum, node) =>
-    sum + (mode === "grid" ? cell : boxes.get(node)[across]) + gap, -gap);
+  // Keep matching columns aligned even when a label widens one node.
+  const spans = new Map();
+  for (let first = 0; first < layers.length;) {
+    let end = first + 1;
+    while (end < layers.length && layers[end].length === layers[first].length) end++;
+    const rows = layers.slice(first, end);
+    layers[first].forEach((_, index) => {
+      const span = mode === "grid" ? cell : Math.max(...rows.map(row => boxes.get(row[index])[across]));
+      for (const row of rows) spans.set(row[index], span);
+    });
+    first = end;
+  }
+  const breadth = layer => layer.reduce((sum, node) => sum + spans.get(node) + gap, -gap);
   const maxBreadth = Math.max(...layers.map(breadth));
   let offset = 48;
   for (const layer of layers) {
@@ -288,9 +354,9 @@ function placeNodes(nodes, edges, { mode, direction, gap, columns, autoSize }) {
     let cross = mode === "grid" ? 48 : 48 + (maxBreadth - breadth(layer)) / 2;
     for (const node of layer) {
       const box = boxes.get(node);
-      const span = mode === "grid" ? cell : box[across];
-      node.x += Math.round((vertical ? cross + span / 2 : offset + depth / 2) - box.center.x);
-      node.y += Math.round((vertical ? offset + depth / 2 : cross + span / 2) - box.center.y);
+      const span = spans.get(node);
+      node.x += (vertical ? cross + span / 2 : offset + depth / 2) - box.center.x;
+      node.y += (vertical ? offset + depth / 2 : cross + span / 2) - box.center.y;
       cross += span + gap;
     }
     offset += depth + gap;
@@ -318,7 +384,26 @@ function hitsBox(a, b, box, padding = 0) {
   return true;
 }
 
-function routePoints(from, to, boxes, routing, vertical, margin) {
+// A shared endpoint is fine. A crossing, T-junction or a shared stretch of
+// line is ambiguous, even if the overlap starts at a common node.
+function segmentsConflict(a, b, c, d, clearance = 0) {
+  const overlapX = Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x)) - Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x));
+  const overlapY = Math.min(Math.max(a.y, b.y), Math.max(c.y, d.y)) - Math.max(Math.min(a.y, b.y), Math.min(c.y, d.y));
+  if (clearance) {
+    if (a.x === b.x && c.x === d.x && overlapY > 0 && overlapX > -clearance) return true;
+    if (a.y === b.y && c.y === d.y && overlapX > 0 && overlapY > -clearance) return true;
+  }
+  if (overlapX < 0 || overlapY < 0) return false;
+  const side = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  const first = side(a, b, c);
+  const second = side(a, b, d);
+  if (!first && !second) return Math.max(overlapX, overlapY) > 0;
+  const same = (p, q) => p.x === q.x && p.y === q.y;
+  if (same(a, c) || same(a, d) || same(b, c) || same(b, d)) return false;
+  return first * second <= 0 && side(c, d, a) * side(c, d, b) <= 0;
+}
+
+function routePoints(from, to, boxes, routing, vertical, margin, occupied) {
   const a = from.center;
   const b = to.center;
   if (from === to) {
@@ -326,26 +411,75 @@ function routePoints(from, to, boxes, routing, vertical, margin) {
     const y = from.top - margin;
     return [a, { x, y: a.y }, { x, y }, { x: a.x, y }, a];
   }
-  const obstacles = boxes.filter(box => box !== from && box !== to);
-  const clear = path => path.slice(1).every((point, i) =>
-    !obstacles.some(box => hitsBox(path[i], point, box, 6)));
-  if (routing === "straight" || ((routing === "auto" || a.x === b.x || a.y === b.y) && clear([a, b]))) {
-    return [a, b];
-  }
+  if (routing === "straight") return [a, b];
+  const candidates = [];
+  if (routing === "auto" || a.x === b.x || a.y === b.y) candidates.push([a, b]);
   const viaX = x => [a, { x, y: a.y }, { x, y: b.y }, b];
   const viaY = y => [a, { x: a.x, y }, { x: b.x, y }, b];
-  const candidates = [];
   if (a.x !== b.x && a.y !== b.y) {
     const horizontal = viaX((a.x + b.x) / 2);
     const down = viaY((a.y + b.y) / 2);
     candidates.push(...(vertical ? [down, horizontal] : [horizontal, down]));
+    candidates.push([a, { x: a.x, y: b.y }, b], [a, { x: b.x, y: a.y }, b]);
   }
-  if (a.x !== b.x) candidates.push(viaY(Math.min(from.top, to.top) - margin),
-    viaY(Math.max(from.bottom, to.bottom) + margin));
-  if (a.y !== b.y) candidates.push(viaX(Math.min(from.left, to.left) - margin),
-    viaX(Math.max(from.right, to.right) + margin));
-  return candidates.find(path => clear(path) && !hitsBox(path[1], path[2], from, 4) &&
-    !hitsBox(path[1], path[2], to, 4)) ?? [a, b];
+
+  // Include neighboring boxes in the same rows and columns. A corner
+  // outside both layers lets a link go around a full fan of connections.
+  let left = Math.min(from.left, to.left);
+  let right = Math.max(from.right, to.right);
+  let top = Math.min(from.top, to.top);
+  let bottom = Math.max(from.bottom, to.bottom);
+  for (const box of boxes) {
+    if (box.left <= Math.max(a.x, b.x) && box.right >= Math.min(a.x, b.x) &&
+        box.top <= Math.max(a.y, b.y) && box.bottom >= Math.min(a.y, b.y)) {
+      left = Math.min(left, box.left);
+      right = Math.max(right, box.right);
+      top = Math.min(top, box.top);
+      bottom = Math.max(bottom, box.bottom);
+    }
+  }
+  const xs = [left - margin, right + margin];
+  const ys = [top - margin, bottom + margin];
+  if (a.x !== b.x) candidates.push(...ys.map(viaY));
+  if (a.y !== b.y) candidates.push(...xs.map(viaX));
+  for (const x of xs) {
+    for (const y of ys) {
+      candidates.push([a, { x, y: a.y }, { x, y }, { x: b.x, y }, b],
+        [a, { x: a.x, y }, { x, y }, { x, y: b.y }, b]);
+    }
+  }
+
+  let best = [a, b];
+  let bestConflicts = Infinity;
+  let bestLength = Infinity;
+  for (const path of candidates) {
+    let length = 0;
+    let conflicts = 0;
+    for (let i = 1; i < path.length; i++) {
+      const start = path[i - 1];
+      const end = path[i];
+      if (boxes.some(box => !(box === from && i === 1) && !(box === to && i === path.length - 1) &&
+        hitsBox(start, end, box, 6))) {
+        conflicts = Infinity;
+        break;
+      }
+      length += Math.hypot(end.x - start.x, end.y - start.y);
+      for (const segment of occupied) {
+        if (segmentsConflict(start, end, segment.start, segment.end, 12)) conflicts++;
+      }
+      if (conflicts > bestConflicts) break;
+    }
+    if (!Number.isFinite(conflicts)) continue;
+    if (conflicts === 0 && path.length === 2) return path;
+    // Prefer long clear runs to many small bends at the same distance.
+    length += (path.length - 2) * 16;
+    if (conflicts < bestConflicts || (conflicts === bestConflicts && length < bestLength)) {
+      best = path;
+      bestLength = length;
+      bestConflicts = conflicts;
+    }
+  }
+  return best;
 }
 
 function arrange(scene, options) {
@@ -368,9 +502,21 @@ function arrange(scene, options) {
   placeNodes(nodes, edges, { mode, direction, gap, columns, autoSize });
   const boxes = nodes.map(nodeBox);
   const byId = new Map(boxes.map(box => [box.id, box]));
+  // Reserve short direct links first, without changing the drawing order.
+  const occupied = [];
+  function distance(edge) {
+    const a = byId.get(edge.from).center;
+    const b = byId.get(edge.to).center;
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+  edges.sort((a, b) => distance(a) - distance(b));
   for (const edge of edges) {
     const points = routePoints(byId.get(edge.from), byId.get(edge.to), boxes, routing,
-      direction === "TB", Math.max(12, Math.min(40, gap / 2)));
+      direction === "TB", Math.max(12, Math.min(40, gap / 2)), occupied);
+    // Bound the pairwise work on very dense input.
+    if (occupied.length * edges.length < 1000000) {
+      for (let i = 1; i < points.length; i++) occupied.push({ start: points[i - 1], end: points[i] });
+    }
     const start = points[0];
     const end = points.at(-1);
     const lineEnds = edge.type === "arrow" ? 2 : edge.lineEnds ?? 0;
@@ -416,7 +562,6 @@ function inspect(scene) {
       }
     }
   }
-  const side = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
   const segments = [];
   for (const edge of scene.objects.filter(item => lineTypes.includes(item.type))) {
     const vertices = edge.points?.map(p => worldPointOf(edge, p.x, p.y)) ??
@@ -439,7 +584,7 @@ function inspect(scene) {
         if (limited()) return report();
         if (segment.id === edge.id) continue;
         const { start, end } = segment;
-        if (side(a, b, start) * side(a, b, end) < 0 && side(start, end, a) * side(start, end, b) < 0) {
+        if (segmentsConflict(a, b, start, end)) {
           warnings.push({ code: "EDGE_CROSSING", edges: [segment.id, edge.id] });
         }
       }

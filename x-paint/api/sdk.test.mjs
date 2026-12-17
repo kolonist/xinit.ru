@@ -109,3 +109,46 @@ test("all layout modes terminate with cycles and disconnected nodes", () => {
     assert.equal(board.toJSON().objects.length, 7);
   }
 });
+
+test("route both servers to PostgreSQL and Redis without crossing or losing arrowheads", async () => {
+  const nodes = [
+    { id: "client", label: "Клиент" }, { id: "lb", label: "Балансировщик" },
+    { id: "a", label: "Сервер A" }, { id: "b", label: "Сервер B" },
+    { id: "db", type: "cylinder", label: "PostgreSQL" }, { id: "cache", label: "Redis" },
+  ];
+  const edges = [["client", "lb"], ["lb", "a"], ["lb", "b"], ["a", "db"], ["a", "cache"],
+    ["b", "db"], ["b", "cache"]];
+  for (const direction of ["LR", "TB"]) {
+    const board = XPaint.create({ nodes, edges, layout: { direction, gap: 90, routing: "straight" } });
+    assert.deepEqual(board.validate().warnings.map(w => w.code), ["EDGE_CROSSING"]);
+    for (const routing of ["auto", "orthogonal"]) {
+      board.layout({ direction, gap: 90, routing });
+      const copy = await XPaint.fromURL(await board.share());
+      assert.deepEqual(copy.validate().warnings, []);
+      const lines = copy.toJSON().objects.filter(o => o.from);
+      assert.deepEqual(lines.map(o => [o.from, o.to]), edges);
+      assert.ok(lines.every(o => o.lineEnds === 2));
+      if (routing === "auto") assert.equal(lines.filter(o => o.points).length, 1);
+    }
+  }
+});
+
+test("reorder adjacent layers before routing and keep scene order stable", () => {
+  const nodes = ["a", "b", "c", "x", "y"].map(id => ({ id }));
+  const edges = [["a", "x"], ["b", "y"], ["c", "x"]];
+  const board = XPaint.create({ nodes, edges, layout: { mode: "layered", routing: "straight" } });
+  assert.deepEqual(board.validate().warnings, []);
+  const scene = board.toJSON();
+  assert.deepEqual(scene.objects.slice(0, 5).map(o => o.id), nodes.map(o => o.id));
+  board.layout({ mode: "layered", routing: "straight" });
+  assert.deepEqual(board.toJSON(), scene);
+});
+
+test("detect a shared stretch of line but allow adjoining endpoints", () => {
+  const board = XPaint.create({ objects: [
+    { type: "line", id: "first", width: 100 }, { type: "line", id: "next", x: 100, width: 100 },
+  ] });
+  assert.deepEqual(board.validate().warnings, []);
+  board.update("next", { x: 80 });
+  assert.equal(board.validate().warnings[0].code, "EDGE_CROSSING");
+});
