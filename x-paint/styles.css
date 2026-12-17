@@ -26,7 +26,6 @@
   display: inline-flex;
   align-items: center;
   height: var(--site-control-height);
-  padding-inline: 0.65rem;
 }
 
 .top-menu .paint-api-link:is(:hover, :focus-visible) {
