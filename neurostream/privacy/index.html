@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="pageTitle">Политика конфиденциальности · xinit.ru</title>
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../neurostream.css">
+  <script defer src="../../site-language.js"></script>
+  <script defer src="../neurostream.js"></script>
+</head>
+<body class="privacy">
+  <header class="site-bar">
+    <div class="top-menu">
+      <a href="../../index.html">← xinit.ru</a>
+      <select id="interface-language" aria-label="Язык" data-i18n-label="language">
+        <option value="ru" lang="ru">RU</option>
+        <option value="en" lang="en">EN</option>
+      </select>
+    </div>
+  </header>
+  <main class="app">
+    <nav class="refs" data-i18n-label="navigation" aria-label="Навигация"><a href="../index.html"><span lang="ru">Neurostream</span><span lang="en">Neurostream</span></a><a href="../privacy/index.html" aria-current="page"><span lang="ru">Политика конфиденциальности</span><span lang="en">Privacy Policy</span></a><a href="../terms/index.html"><span lang="ru">Условия использования</span><span lang="en">Terms of Use</span></a></nav>
+    <article>
+      <header class="intro">
+        <p>Neurostream · <span lang="ru">Редакция от 27 декабря 2026 г.</span><span lang="en">Revised December 27, 2026</span></p>
+        <h1><span lang="ru">Политика конфиденциальности</span><span lang="en">Privacy Policy</span></h1>
+
+      </header>
+    <section>
+      <h2><span lang="ru">Кого касается политика</span><span lang="en">Scope</span></h2>
+      <p><span lang="ru">Neurostream — внутренний инструмент физического лица, владельца канала LoFi News. Эта политика описывает публикацию выпусков через YouTube API Services и страницы xinit.ru/neurostream/. Зрителям не нужно подключать свой аккаунт Google.</span><span lang="en">Neurostream is an internal tool operated by the individual who owns LoFi News. This policy covers uploads via YouTube API Services and the pages at xinit.ru/neurostream/. Viewers do not need to connect a Google account.</span></p>
+    </section>
+    <section>
+      <h2><span lang="ru">Что получает сервис</span><span lang="en">What the service accesses</span></h2>
+      <p><span lang="ru">Владелец разрешает доступ на экране Google OAuth. Текущее разрешение youtube позволяет управлять аккаунтом YouTube. Для загрузки достаточно разрешения youtube.upload. Публикатор использует доступ для отправки выпусков на канал владельца. Он не запрашивает пароль Google, список подписчиков, комментарии или историю просмотров.</span><span lang="en">The owner grants access through Google OAuth. The current youtube scope allows management of the YouTube account. The narrower youtube.upload scope is sufficient for uploads. The publisher uses this access to upload bulletins to the owner’s channel. It does not request Google passwords, subscriber lists, comments or watch history.</span></p>
+    </section>
+    <section>
+      <h2><span lang="ru">Что передаётся и кому</span><span lang="en">What is sent and to whom</span></h2>
+      <p><span lang="ru">Сервис передаёт Google токен обновления и данные OAuth-клиента для получения краткосрочного токена доступа. YouTube получает видео, название, описание с таймкодами, теги, категорию, видимость, настройки уведомлений и, при отложенной публикации, время выхода. Доступ зрителей к ролику зависит от выбранной видимости.</span><span lang="en">The service sends the refresh token and OAuth client credentials to Google for a short-lived access token. YouTube receives the video, title, timestamped description, tags, category, visibility, notification setting and any scheduled publication time. Visibility determines who can watch.</span></p>
+    </section>
+    <section>
+      <h2><span lang="ru">Ограничения на использование данных</span><span lang="en">Limits on data use</span></h2>
+      <p><span lang="ru">Данные Google используются для работы публикатора и диагностики отправок. Владелец не продаёт их, не использует для рекламы или обучения моделей и не передаёт моделям, которые готовят и озвучивают новости.</span><span lang="en">Google data is used to operate the publisher and troubleshoot uploads. The owner does not sell it, use it for advertising or model training, or send it to the models that prepare and narrate news.</span></p>
+<div class="refs"><a href="https://policies.google.com/privacy"><span lang="ru">Политика конфиденциальности Google</span><span lang="en">Google Privacy Policy</span></a><a href="https://developers.google.com/terms/api-services-user-data-policy"><span lang="ru">Правила Google о данных пользователей</span><span lang="en">Google API Services User Data Policy</span></a></div>    </section>
+    <section>
+      <h2><span lang="ru">Где и как долго хранятся данные</span><span lang="en">Storage and retention</span></h2>
+      <p><span lang="ru">Токен обновления хранится в файле с ограниченным доступом, пока подключён канал. Публикатор держит краткосрочный токен в памяти. В PostgreSQL остаются время выпуска и отправки, время подтверждения и идентификатор видео для поиска ролика и защиты от дублей. Идентификатор также попадает в служебный журнал. Владелец вручную удаляет идентификаторы из базы и проверяет очистку журналов в течение 30 дней после получения. Для технических отметок времени идентификатор видео не требуется.</span><span lang="en">The refresh token is kept in a restricted file while the channel is connected. The publisher keeps the short-lived token in memory. PostgreSQL stores the bulletin, upload and acceptance times and the video ID to locate uploads and prevent duplicates. The ID also appears in operational logs. The owner manually removes video IDs from the database and checks log cleanup within 30 days of receipt. Local timestamps can be retained without the video ID.</span></p>
+    </section>
+    <section>
+      <h2><span lang="ru">Отзыв доступа и удаление</span><span lang="en">Revoking access and deleting data</span></h2>
+      <p><span lang="ru">Владелец может остановить публикатор, отозвать доступ в аккаунте Google и удалить локальные токены. Для удаления сохранённых данных напишите на <a href="mailto:abuse@xinit.ru">abuse@xinit.ru</a>, укажите канал и какие данные нужно удалить. Не отправляйте пароли или токены. Владелец удаляет связанные данные API как можно скорее, в течение 7 календарных дней после запроса или отзыва доступа. Удаление выполняется вручную.</span><span lang="en">The owner can stop the publisher, revoke access in the Google Account and remove local tokens. To request deletion, email <a href="mailto:abuse@xinit.ru">abuse@xinit.ru</a> with the channel and the data to remove. Do not send passwords or tokens. The owner manually deletes the related API data as soon as possible and within 7 calendar days of a request or revocation.</span></p>
+<div class="refs"><a href="https://security.google.com/settings/security/permissions"><span lang="ru">Отозвать доступ в Google</span><span lang="en">Revoke access in Google</span></a><a href="https://studio.youtube.com/"><span lang="ru">Открыть YouTube Studio</span><span lang="en">Open YouTube Studio</span></a></div>    </section>
+    <section>
+      <h2><span lang="ru">Что остаётся на YouTube</span><span lang="en">What stays on YouTube</span></h2>
+      <p><span lang="ru">Удаление локальных записей не удаляет ролики и другие данные на YouTube. Для этого владелец использует YouTube Studio.</span><span lang="en">Deleting local records does not delete videos or other data on YouTube. The owner uses YouTube Studio to manage those separately.</span></p>
+    </section>
+    <section>
+      <h2><span lang="ru">Посещение сайта</span><span lang="en">Visiting these pages</span></h2>
+      <p><span lang="ru">Эти страницы не устанавливают рекламные cookie, не встраивают проигрыватель и не подключают аналитику. Для выбора языка сайт читает и сохраняет настройку в localStorage браузера. Её можно удалить вместе с данными сайта. Хостинг GitHub Pages регистрирует IP-адрес посетителя для обеспечения безопасности. При переходе на YouTube или Google действуют правила соответствующего сайта.</span><span lang="en">These pages use no advertising cookies, embedded player or analytics. The site reads and stores the language preference in browser localStorage. Clearing site data removes it. GitHub Pages logs visitor IP addresses for security. Following a link to YouTube or Google takes you to a site governed by its own policies.</span></p>
+<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"><span lang="ru">Политика конфиденциальности GitHub</span><span lang="en">GitHub Privacy Statement</span></a>    </section>
+    <section>
+      <h2><span lang="ru">Вопросы и изменения</span><span lang="en">Questions and changes</span></h2>
+      <p><span lang="ru">Вопросы и жалобы по обработке данных принимает владелец по адресу <a href="mailto:abuse@xinit.ru">abuse@xinit.ru</a>. Новая редакция появится на этой странице. До изменения целей использования данных потребуется повторное согласие владельца канала.</span><span lang="en">Send privacy questions or complaints to the owner at <a href="mailto:abuse@xinit.ru">abuse@xinit.ru</a>. Revisions will appear here. Any new purpose for using data requires renewed consent from the channel owner in advance.</span></p>
+    </section>
+
+    </article>
+    <footer><a href="mailto:abuse@xinit.ru">abuse@xinit.ru</a><a href="https://www.youtube.com/t/terms"><span lang="ru">Условия использования YouTube</span><span lang="en">YouTube Terms of Service</span></a></footer>
+  </main>
+</body>
+</html>

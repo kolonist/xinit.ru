@@ -1,0 +1,35 @@
+html[lang=ru] span[lang=en], html[lang=en] span[lang=ru] { display: none; }
+.app, .top-menu { max-width: 54rem; }
+a { color: var(--accent); text-underline-offset: .25em; }
+a:hover { color: white; }
+.refs, footer { display: flex; flex-wrap: wrap; gap: .7rem 1.6rem; font-size: .88rem; line-height: 1.55; }
+nav { margin: 1rem 0 2.4rem; }
+nav [aria-current] { color: var(--signal); text-decoration: none; }
+.intro h1 { font: 550 clamp(1.65rem,5vw,3.2rem)/1.1 system-ui,sans-serif; text-transform: none; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.intro p { margin-bottom: .65rem; color: var(--signal); }
+section { margin-bottom: 1.6rem; font: 1.05rem/1.6 system-ui,sans-serif; color: #c4d9e8; }
+section p { margin: .55rem 0; }
+h2 { color: #eefaff; font: 600 1.24rem/1.34 system-ui,sans-serif; margin: 0; }
+.listen { display: inline-block; color: #07182e; font-weight: bold; background: var(--accent); padding: .8rem 1rem; text-decoration: none; }
+.listen:hover { background: white; color: #07182e; }
+footer { margin-top: 2rem; padding: 1rem 0; border-top: 1px solid var(--rule); justify-content: space-between; }
+.wave { display: flex; align-items: center; gap: 5px; height: 5rem; position: absolute; right: 0; top: 0; }
+.wave i { width: 4px; background: var(--electric); border-radius: 4px; }
+.wave i:nth-child(3n) { background: var(--accent); }
+@media (max-width: 610px) { .wave { display: none; } nav { margin-bottom: 1.7rem; } }
+@page { size: A4; margin: 17mm 18mm; }
+@media print {
+  .privacy section:nth-of-type(5) { break-before: page; }
+  :root { color-scheme: light; background: white; }
+  body { min-height: auto; background: white; }
+  .site-bar, nav.refs, .wave, .intro::after { display: none; }
+  .app { width: 100%; padding: 0; }
+  section, h2, .intro h1, .intro p, footer, a { color: #123048; text-shadow: none; }
+  .intro { padding: 0 0 .4rem; margin-bottom: .9rem; border-color: #166383; }
+  .intro h1 { font-size: 23pt; }
+  section { font-size: 10.5pt; line-height: 1.39; break-inside: avoid; margin: 0 0 .85rem; }
+  h2 { font-size: 12.5pt; }
+  section p { margin: .3rem 0; }
+  footer, .refs { font-size: 9.5pt; }
+  footer { margin-top: .6rem; }
+}
