@@ -94,7 +94,7 @@
   .home-feature { grid-template-columns: minmax(0, 1fr); }
 }
 
-.home-paint {
+.home-feature + .home-feature {
   margin-top: 1rem;
 }
 
@@ -106,10 +106,17 @@
   position: relative;
 }
 
-.home-paint-image {
+.home-paint-image, .home-news-image {
   display: block;
   width: 100%;
   height: auto;
+}
+
+.home-news-image {
+  outline: 1px solid #527f9c;
+}
+
+.home-paint-image {
   box-shadow: 0 14px 28px #0007;
 }
 

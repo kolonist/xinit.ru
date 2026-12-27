@@ -14,11 +14,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Roboto:wdth,wght@80,300&display=swap">
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="home.css?v=5">
+  <link rel="stylesheet" href="home.css?v=8">
   <script src="site-language.js?v=2" defer></script>
   <script src="site-footer.js" defer></script>
   <script src="site-navigation.js" defer></script>
-  <script src="home.js?v=13" defer></script>
+  <script src="home.js?v=17" defer></script>
 </head>
 <body>
   <header class="site-bar">
@@ -31,6 +31,7 @@
         <ul class="site-menu" id="site-menu">
           <li><a class="site-nav-link" href="term/" data-i18n="terminalTitle">Снимок терминала</a></li>
           <li><a class="site-nav-link" href="x-paint/">x-paint</a></li>
+          <li><a class="site-nav-link" href="neuronews/">Neuro News</a></li>
         </ul>
       </div>
       <div class="top-menu-tools">
@@ -111,6 +112,27 @@
             <span data-i18n="pausePaintAnimation">Остановить анимацию</span>
             <span data-i18n="playPaintAnimation" hidden>Запустить анимацию</span>
           </button>
+        </figcaption>
+      </figure>
+    </section>
+    <section class="panel home-feature" aria-labelledby="news-title">
+      <div class="home-feature-copy">
+        <h2 id="news-title">Neuro News</h2>
+        <p class="home-feature-description" data-i18n="newsDescription">Свежие новости из разных источников.</p>
+        <p class="home-feature-description" data-i18n="newsInvitation">Если хочешь быть всегда в курсе, переходи по ссылке и смотри или слушай последний выпуск.</p>
+        <a class="action-button" href="neuronews/">
+          <span data-i18n="openNews">Смотреть выпуски</span>
+          <span aria-hidden="true">→</span>
+        </a>
+      </div>
+      <figure class="home-preview">
+        <div class="preview-stage">
+          <img class="home-news-image" src="neuronews/studio.webp" width="1408" height="792" loading="lazy"
+            alt="Ведущий в студии Neuro News" data-i18n-alt="newsImage">
+        </div>
+        <figcaption class="home-preview-caption">
+          <span data-i18n="newsCaption">Студия Neuro News</span>
+          <span>YouTube</span>
         </figcaption>
       </figure>
     </section>

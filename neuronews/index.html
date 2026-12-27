@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://api.xinit.ru/neurostream/; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#061324">
+  <title>Neuro News · xinit.ru</title>
+  <link rel="icon" href="../favicon.ico">
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="news.css?v=2">
+  <script defer src="../site-language.js"></script>
+  <script defer src="../site-footer.js"></script>
+  <script defer src="news.js?v=2"></script>
+</head>
+<body>
+  <header class="site-bar">
+    <nav class="top-menu" data-i18n-label="navigation" aria-label="Навигация">
+      <a href="../">← xinit.ru</a>
+      <select id="interface-language" data-i18n-label="language" aria-label="Язык интерфейса">
+        <option value="ru">RU</option>
+        <option value="en">EN</option>
+      </select>
+    </nav>
+  </header>
+  <main class="app">
+    <header class="intro">
+      <h1><span aria-hidden="true">&gt;</span> NEURO NEWS <i class="wordmark-cursor" aria-hidden="true"></i></h1>
+      <a href="https://www.youtube.com/@lofinews_ru/live" data-i18n="live">Бесконечный стрим с LoFi-музыкой для работы и учебы ↗</a>
+    </header>
+    <div class="layout">
+      <div>
+        <section class="panel player" aria-label="YouTube">
+          <div class="screen">
+            <button type="button" class="play" data-i18n-label="play" aria-label="Смотреть выпуск" disabled>
+              <svg viewBox="0 0 72 50" aria-hidden="true">
+                <rect width="72" height="50" rx="13" fill="#ff0033"/>
+                <path fill="white" d="M29 14L49 25 29 36Z"/>
+              </svg>
+            </button>
+          </div>
+          <div class="meta">
+            <time></time>
+            <a href="https://www.youtube.com/@lofinews_ru/videos">YouTube ↗</a>
+          </div>
+        </section>
+        <div aria-live="polite">
+          <button type="button" class="notice" hidden>
+            <span data-i18n="fresh">Доступен свежий выпуск</span>
+            <time></time>
+            <span data-i18n="watch">Смотреть →</span>
+          </button>
+        </div>
+      </div>
+      <aside class="panel feed" aria-labelledby="episodes">
+        <header>
+          <h2 id="episodes" data-i18n="episodes">Выпуски</h2>
+          <small id="zone"></small>
+        </header>
+        <div class="scroll">
+          <div id="list"></div>
+          <div id="feed-status" role="status">Загрузка выпусков…</div>
+          <button type="button" class="more" hidden>Ещё выпуски</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-content"><span>© <span data-current-year>2026</span> Digital Partizan</span></div>
+  </footer>
+</body>
+</html>
