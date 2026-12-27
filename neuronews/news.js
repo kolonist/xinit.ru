@@ -5,10 +5,9 @@ const translations = {
   live: ["Бесконечный стрим с LoFi-музыкой для работы и учебы ↗", "24/7 LoFi music stream for work and study ↗"],
   episodes: ["Выпуски", "Bulletins"],
   play: ["Смотреть выпуск", "Play bulletin"],
-  fresh: ["Доступен свежий выпуск", "New bulletin available"],
+  fresh: ["Доступен свежий выпуск:", "New bulletin available:"],
   watch: ["Смотреть →", "Watch →"],
-  selected: ["В плеере", "Selected"],
-  latest: ["Новый", "New"],
+  selected: ["[ в плеере ]", "[ in player ]"],
   loading: ["Загрузка выпусков…", "Loading bulletins…"],
   empty: ["Пока нет выпусков.", "No bulletins yet."],
   offline: ["Не удалось обновить ленту.", "Could not refresh the feed."],
@@ -46,7 +45,7 @@ function label(key) {
 
 function setTime(element, date, withDate = false) {
   element.dateTime = date.toISOString();
-  element.textContent = withDate ? day.format(date) + " · " + clock.format(date) : clock.format(date);
+  element.textContent = withDate ? day.format(date) + ", " + clock.format(date) : clock.format(date);
   element.title = offset.format(date);
 }
 
@@ -56,14 +55,12 @@ function updateSelection() {
   document.querySelector(".meta a").href = "https://youtu.be/" + selected.id;
   const latest = editions[0];
   notice.hidden = selected === latest;
-  setTime(notice.querySelector("time"), latest.date);
+  setTime(notice.querySelector("time"), latest.date, true);
   for (const row of list.querySelectorAll(".row")) {
     const current = row.dataset.id === selected.id;
-    const fresh = !current && row.dataset.id === latest.id;
     if (current) row.setAttribute("aria-current", "true");
     else row.removeAttribute("aria-current");
-    row.classList.toggle("fresh", fresh);
-    row.querySelector("small").textContent = current ? "▶ " + label("selected") : fresh ? label("latest") : "";
+    row.querySelector("small").textContent = current ? label("selected") : "";
   }
 }
 
@@ -72,7 +69,7 @@ function startVideo() {
   frame.src = "https://www.youtube-nocookie.com/embed/" + selected.id + "?autoplay=1&rel=0";
   frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
   frame.referrerPolicy = "strict-origin-when-cross-origin";
-  frame.title = "Neuro News · " + day.format(selected.date) + " · " + clock.format(selected.date);
+  frame.title = "Neuro News · " + day.format(selected.date) + ", " + clock.format(selected.date);
   screenArea.replaceChildren(frame);
 }
 
@@ -122,7 +119,10 @@ function renderList() {
 
 play.addEventListener("click", startVideo);
 
-notice.addEventListener("click", () => selectEdition(editions[0]));
+notice.addEventListener("click", () => {
+  scrollArea.scrollTop = 0;
+  selectEdition(editions[0]);
+});
 initSiteLanguage(document.querySelector("#interface-language"), language => {
   languageIndex = language === "ru" ? 0 : 1;
   localizePage(translations, language);
